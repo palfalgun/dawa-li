@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyTimeAnswer, en, hi, parseDose } from "../src";
+import { applyTimeAnswer, en, hi, needsTime, parseDose, understoodNothing } from "../src";
 
 const d = (morning: number, afternoon: number, night: number) => ({ morning, afternoon, night });
 
@@ -36,6 +36,7 @@ describe("parseDose, Hindi", () => {
       const got = parseDose(said, hi);
       expect(got.doses).toEqual(doses);
       expect(got.uncertain).toEqual([]);
+      expect(got.notDaily).toBeNull();
       if (extra?.food) expect(got.food).toBe(extra.food);
       if (extra && "days" in extra) expect(got.days).toBe(extra.days);
       if (extra && "purpose" in extra) expect(got.purpose).toBe(extra.purpose);
@@ -55,6 +56,53 @@ describe("parseDose, Hindi", () => {
   it("never reads a strength as a number of tablets", () => {
     expect(parseDose("2 mg की गोली रात को", hi).doses).toEqual(d(0, 0, 1));
   });
+
+  it("never takes 0-0-0 for a dose", () => {
+    for (const said of ["0-0-0", "शून्य शून्य शून्य", "000"]) expect(needsTime(parseDose(said, hi))).toBe(true);
+  });
+});
+
+describe("asking the time of day afterwards", () => {
+  const ask = (medicine: string, answer: string, pack = hi) => applyTimeAnswer(parseDose(medicine, pack), answer, pack);
+
+  it("keeps the number of tablets that was said with the medicine", () => {
+    expect(ask("रोज़ दो गोली", "सुबह").doses).toEqual(d(2, 0, 0));
+    expect(ask("रोज़ आधी गोली", "रात को").doses).toEqual(d(0, 0, 0.5));
+    expect(ask("दिन में एक बार दो गोली", "सुबह").doses).toEqual(d(2, 0, 0));
+    expect(ask("Two tablets once a day", "at night", en).doses).toEqual(d(0, 0, 2));
+  });
+
+  it("lets a number said with the time win, for each time it was said with", () => {
+    expect(ask("रोज़ एक गोली", "सुबह दो रात एक").doses).toEqual(d(2, 0, 1));
+    expect(ask("रोज़ दो गोली", "सुबह एक").doses).toEqual(d(1, 0, 0));
+  });
+
+  it("takes one tablet when no number was said at all", () => {
+    expect(ask("यह शुगर की गोली है", "सुबह और रात").doses).toEqual(d(1, 0, 1));
+    expect(ask("ओडी", "सोते समय").doses).toEqual(d(0, 0, 1));
+  });
+
+  it("still asks when the answer names no time of day", () => {
+    const got = ask("रोज़ एक गोली", "पता नहीं");
+    expect(got.uncertain).toEqual(["time"]);
+    expect(needsTime(got)).toBe(true);
+  });
+
+  it("keeps the food, the days and the purpose that were said first", () => {
+    expect(ask("शुगर की गोली, रोज़ एक, खाने के बाद, 15 दिन", "सुबह")).toMatchObject({ doses: d(1, 0, 0), food: "after", days: 15, purpose: "sugar", uncertain: [] });
+  });
+});
+
+describe("telling a medicine from noise", () => {
+  it("knows when nothing about a medicine was said", () => {
+    for (const noise of ["हेलो हेलो", "अच्छा", "दवा", "0-0-0", ""]) expect(understoodNothing(parseDose(noise, hi)), noise).toBe(true);
+    expect(understoodNothing(parseDose("hello, can you hear me", en))).toBe(true);
+  });
+
+  it("does not throw away anything that was understood", () => {
+    for (const real of ["रोज़ एक गोली", "roz ek goli", "यह शुगर की गोली है", "खाने के बाद", "एक महीने की दवा", "बीडी", "1-0-1", "दिन में एक बार"])
+      expect(understoodNothing(parseDose(real, hi)), real).toBe(false);
+  });
 });
 
 describe("parseDose, English", () => {
@@ -69,4 +117,51 @@ describe("parseDose, English", () => {
   it("half a tablet at bedtime", () => expect(parseDose("half a tablet at bedtime", en).doses).toEqual(d(0, 0, 0.5)));
   it("BD", () => expect(parseDose("BP tablet, BD", en).doses).toEqual(d(1, 0, 1)));
   it("one zero one", () => expect(parseDose("one zero one", en).doses).toEqual(d(1, 0, 1)));
+});
+
+describe("medicines that are not taken every day", () => {
+  // A plan only holds doses for every day. "Once a week" must never become "every morning".
+  const hindi = [
+    "हफ्ते में एक बार एक गोली",
+    "हफ़्ते में एक बार, रविवार को",
+    "महीने में एक बार",
+    "एक दिन छोड़कर एक गोली रात को",
+    "हर दूसरे दिन सुबह एक",
+    "बुखार होने पर एक गोली",
+    "दर्द हो तो एक गोली ले लेना",
+    "ज़रूरत पड़ने पर",
+    "SOS",
+    "हर सोमवार सुबह एक गोली",
+    "hafte mein ek baar ek goli",
+    "ek din chhod kar",
+  ];
+  for (const said of hindi) it(said, () => expect(parseDose(said, hi).notDaily).not.toBeNull());
+
+  const english = ["One tablet once a week", "Weekly, one tablet", "Every other day at night", "Alternate days, one in the morning", "Only when needed", "One tablet as needed for pain", "Monday and Thursday, one tablet"];
+  for (const said of english) it(said, () => expect(parseDose(said, en).notDaily).not.toBeNull());
+
+  it("does not take days of supply for a weekly medicine", () => {
+    for (const said of ["एक महीने की दवा है, सुबह एक", "दो हफ्ते की दवा, सुबह एक", "1-0-1 खाने के बाद, 15 दिन", "रोज़ एक गोली"]) expect(parseDose(said, hi).notDaily, said).toBeNull();
+    for (const said of ["One in the morning for 30 days", "One tablet daily for a month", "Twice a day for two weeks"]) expect(parseDose(said, en).notDaily, said).toBeNull();
+  });
+
+  it("is not thrown away as noise", () => expect(understoodNothing(parseDose("SOS", hi))).toBe(false));
+
+  it("can be said in the answer to 'when?'", () => {
+    expect(applyTimeAnswer(parseDose("रोज़ एक गोली", hi), "सोमवार को सुबह", hi).notDaily).not.toBeNull();
+    expect(applyTimeAnswer(parseDose("रोज़ एक गोली", hi), "हफ्ते में एक बार", hi).notDaily).not.toBeNull();
+    expect(applyTimeAnswer(parseDose("रोज़ एक गोली", hi), "सुबह", hi).notDaily).toBeNull();
+  });
+});
+
+describe("'in a day' is not days of supply", () => {
+  it("reads 'ek din mein do baar' as twice a day", () => {
+    expect(parseDose("एक दिन में दो बार एक गोली", hi)).toMatchObject({ doses: d(1, 0, 1), days: null });
+    expect(parseDose("एक दिन में दो बार दो गोली", hi)).toMatchObject({ doses: d(2, 0, 2), days: null });
+    expect(parseDose("ek din mein teen baar", hi)).toMatchObject({ doses: d(1, 1, 1), days: null });
+  });
+  it("still reads days of supply", () => {
+    expect(parseDose("सुबह एक गोली, 15 दिन", hi).days).toBe(15);
+    expect(parseDose("एक दिन की दवा, सुबह एक", hi).days).toBe(1);
+  });
 });
