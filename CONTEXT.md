@@ -5,7 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 28 Nov 2026, 4:15 pm IST (foundation built; pages not built yet).
+Last updated: 28 Nov 2026, 5:55 pm IST (counter and family pages built on the `counter`
+branch; phone page not built yet).
 
 ---
 
@@ -50,8 +51,8 @@ Scaler × Wispr Flow, "India Runs on Voice", Healthcare track. This repo is our 
 | Track | Owner | Owns these files |
 | --- | --- | --- |
 | **Calls** | Falgun | `apps/web/src/pages/Phone.tsx`, `apps/server/**`, `packages/core/src/callFlow.ts`, `classify.ts`, `schedule.ts` |
-| **Counter and family** | Falgun's teammate | `apps/web/src/pages/Counter.tsx`, `Family.tsx`, `packages/core/src/parse.ts`, `cues.ts` |
-| **Shared** | both, in small separate commits | `packages/core/src/types.ts`, `api.ts`, `packs/*`, `apps/web/src/components/ui.tsx`, `apps/web/src/voice/speech.ts`, `apps/web/src/api.ts`, this file |
+| **Counter and family** | Falgun's teammate | `apps/web/src/pages/Counter.tsx`, `Family.tsx`, `packages/core/src/parse.ts`, `cues.ts`, `counterFlow.ts` |
+| **Shared** | both, in small separate commits | `packages/core/src/types.ts`, `api.ts`, `index.ts`, `packs/*`, `apps/web/src/components/ui.tsx`, `apps/web/src/voice/speech.ts`, `apps/web/src/api.ts`, this file |
 
 The task list for each track is in section 8.
 
@@ -90,18 +91,28 @@ The task list for each track is in section 8.
 
 ### 5.2 At the counter
 
-1. Patient's mobile number, said aloud, read back, confirmed.
+1. Patient's mobile number, said aloud, read back, confirmed. Then what the family calls
+   the patient ("Papa", "Maa"), by a tap.
 2. Patient's language.
 3. **Pehchaan:** "How does the patient recognise medicines?" (section 5.6).
 4. For each medicine, up to five:
    - The medicine giver says when and how much. Rules turn that into doses
      (`parseDose`). If the time of day was not said, the page asks.
+   - A medicine that is not taken every day (weekly, on alternate days, on named days,
+     only when needed) is left out. The plan only holds daily doses, and "once a week"
+     must never become "every morning".
    - The family marks the strip, or describes it, depending on the pehchaan.
    - The page reads that medicine back. "Sahi hai" keeps it, "galat" records it again.
 5. The whole plan is read back. The medicine giver says "sahi hai". Only then is it saved.
+   It cannot be confirmed until the page has read all of it aloud.
    If the counter is too busy, the family can check it against the prescription instead,
    and the plan is marked `confirmedBy: "family"`.
 6. A practice call goes to the patient's phone (section 5.4).
+
+The page speaks to the family in the **counter language** (Hindi or English, a switch at
+the top). That is separate from the patient's language, which is the language of the calls.
+A look or a purpose in the family's own words is spoken on the call as given, so the page
+listens for it in the patient's language.
 
 Shorthand the parser understands: `1-0-1` means morning, afternoon, night, and each number
 is how many tablets (1 = take one, 0 = take none). `OD` once a day, `BD` twice a day,
@@ -155,7 +166,7 @@ and many who never went to school rely on someone else (section 11). So the fami
 | `lines` | "ek lakeer wale patte se" | Pen lines we add. Black or blue, never red: a printed red line already means "prescription only". |
 | `colour` | "laal nishaan wale patte se" | A colour mark we add. Eight colours. |
 | `bands` | "do rubber band wale patte se" | By touch, for weak eyesight. Our own idea, not from a study. |
-| `box` | "subah wale dibbe ke har patte se" | A box per time of day. Every strip in a box must have the same number of tablets. |
+| `box` | "subah wale dibbe ke har patte se" | A box per time of day. Every strip in a box must have the same number of tablets (`fitsBox`); one that differs gets pen lines instead. |
 | `look` | "chhoti safed goli" | The family's own words. Looks change when the supplier changes, so re-ask at each refill. |
 | `purpose` | "sugar ki goli" | What it is for. |
 
@@ -164,8 +175,9 @@ subah ki dawa de dijiye"). **Not built:** recognising by name (a recording of a 
 saying the name). It waits for the doctor's opinion.
 
 Three rules: **ask, then check** (the practice call). **No twins:** two medicines can never
-share a description (`clashes`, also enforced by the server). **We add the mark where we
-can**, because it stays the same when the tablet's look changes.
+share a description (`clashes`, also enforced by the server), nor be said in the same words
+on a call, whichever language they were given in (`soundsTheSame`). **We add the mark
+where we can**, because it stays the same when the tablet's look changes.
 
 ### 5.7 Safety rules
 
@@ -192,12 +204,13 @@ packages/core/      the brain: plain functions, no network, no browser. Shared b
   src/packs/hi.ts     Hindi: every sentence said and every word listened for
   src/packs/en.ts     English: same, and the English line shown under Hindi on screen
   src/text.ts         folds Hindi spelling variants so matching is reliable
-  src/parse.ts        medicine giver's words -> doses          (parseDose, applyTimeAnswer)
-  src/cues.ts         pehchaan                                 (CUE_OPTIONS, clashes, nextCount)
+  src/parse.ts        medicine giver's words -> doses          (parseDose, applyTimeAnswer, needsTime)
+  src/cues.ts         pehchaan                                 (CUE_OPTIONS, clashes, fitsBox, nextCount)
   src/classify.ts     patient's words -> one of five kinds     (classify, confirms, wantsMore)
   src/callFlow.ts     the reminder and practice calls          (begin, onHeard, judge, callScript)
+  src/counterFlow.ts  the conversation at the counter          (counterStart, counterAnswer, counterPlan)
   src/schedule.ts     dates, supply, tablets left
-  test/               102 tests: sentences in Hindi and English, call paths
+  test/               177 tests: sentences in Hindi and English, call paths, the counter conversation
 apps/server/        Hono server, bundled into one file
   src/config.ts       settings from environment variables, all optional
   src/store.ts        data in one JSON file, the clock, the sample patient
@@ -206,7 +219,7 @@ apps/server/        Hono server, bundled into one file
   src/app.ts          the HTTP API, and serving the built pages
   test/api.test.ts    10 tests: a morning dose end to end, with no keys
 apps/web/           React, Vite, Tailwind 4
-  src/pages/          Home (built) · Counter, Phone, Family (placeholders, see section 8)
+  src/pages/          Home, Counter, Family (built) · Phone (placeholder, see section 8)
   src/components/ui.tsx   Shell, Button, Chip, Said, MicButton, CueMark, MedicineCard
   src/voice/speech.ts     speak() and listen(): Sarvam, or the browser, or captions only
   src/api.ts              every call to the server
@@ -215,7 +228,9 @@ apps/web/           React, Vite, Tailwind 4
 **Three ideas hold it together**
 
 1. **One brain.** The call is a small state machine (`begin`, `onHeard`). The on-screen
-   phone, a real phone call and the tests all run the same code.
+   phone, a real phone call and the tests all run the same code. The conversation at the
+   counter is one too (`counterStart`, `counterAnswer`): the page only speaks, listens
+   and draws.
 2. **Languages are data.** Adding a language is adding one file in `packs/`.
 3. **Everything outside has a free default.** With no keys it uses the browser's speech and
    an on-screen keypad phone. Keys switch on Sarvam speech and real calls.
@@ -328,18 +343,18 @@ per 30 seconds on a Sarvam number. A reminder under a minute is about ₹3.90.
 
 ### Counter and family track (teammate)
 
-- [ ] **C1 Counter frame** (`pages/Counter.tsx`): a Start button (browsers need a tap
+- [x] **C1 Counter frame** (`pages/Counter.tsx`): a Start button (browsers need a tap
       before they play sound), then what the page says (`Said`), a `MicButton`,
       quick-answer `Chip`s and a typed fallback.
-- [ ] **C2 Steps:** phone number (`digitsOnly`, read back, `confirms`), language,
+- [x] **C2 Steps:** phone number (`digitsOnly`, read back, `confirms`), language,
       pehchaan (`CUE_OPTIONS`, `parseCueKind`), then for each medicine: `parseDose`, ask
       the time if `uncertain` has `"time"` (`applyTimeAnswer`), mark or describe the strip
       (`nextCount`, `pack.counter.mark`, `parseColour`, `parsePurpose`; `clashes` must be
       false), read back (`pack.counter.readBack`), `confirms`, "another?" (`wantsMore`).
-- [ ] **C3 Save:** read the whole plan back, "sahi hai", `api.savePlan`, then links to
+- [x] **C3 Save:** read the whole plan back, "sahi hai", `api.savePlan`, then links to
       the phone and family pages. A visible "family checked it" choice for a busy counter.
-- [ ] **C4 Sample buttons** so the whole flow can be shown with no microphone.
-- [ ] **C5 Family page** (`pages/Family.tsx`): ask `api.patient(id)` every few seconds.
+- [x] **C4 Sample buttons** so the whole flow can be shown with no microphone.
+- [x] **C5 Family page** (`pages/Family.tsx`): ask `api.patient(id)` every few seconds.
       Alerts, today's doses with "said yes", `MedicineCard`, `tabletsLeft`, supply, call log.
 - [ ] **C6 (if time)** Marathi: copy `packs/hi.ts` to `mr.ts`, translate with a native
       speaker, add it to `packs/index.ts` and `LangCode`.
@@ -352,6 +367,18 @@ per 30 seconds on a Sarvam number. A reminder under a minute is about ₹3.90.
 
 ## 9. Decisions (newest first)
 
+- **28 Nov** The conversation at the counter is a state machine in `core/counterFlow.ts`,
+  like the call, with its own tests. `Counter.tsx` only speaks, listens and draws.
+- **28 Nov** A plan can be confirmed only after the page has read all of it aloud, and
+  `counterPlan` gives nothing to save before that. Safety rule 7 is now in code and tests.
+- **28 Nov** A medicine that is not taken every day is left out at the counter, never made
+  daily. The page says `notUnderstood` and explains on screen (see section 10).
+- **28 Nov** "No twins" covers what the patient hears: descriptions a call would say in
+  the same words clash, whichever language they were given in.
+- **28 Nov** In a box plan, a strip with a different number of tablets from its box gets
+  pen lines, because a call says one number for the whole box.
+- **28 Nov** Parser fix: the number of tablets is kept when the time is asked separately.
+  "Roz do goli" then "subah" was read back as one tablet. It is now two.
 - **28 Nov** Development moves to Claude Code on each laptop, pushing with that laptop's
   own GitHub login. The first cloud session could not push to this repo.
 - **28 Nov** Commits are authored as `falgunPal` with one-line messages. No Claude
@@ -375,6 +402,12 @@ per 30 seconds on a Sarvam number. A reminder under a minute is about ₹3.90.
 - Does the Round 2 page say how builds are scored?
 - Can the second team member still be added? Round 1 said the team locks at first submission.
 - How long does Sarvam's KYC for a rented number take?
+- A medicine that is not daily is left out with "not understood" and a note on screen.
+  Should it get a spoken sentence of its own in the packs? It needs Hindi wording both
+  owners agree on.
+- The server keeps at most 120 days and 80 letters of a description (`app.ts`), and
+  `counterFlow.ts` trims to the same numbers so the read-back matches what is saved.
+  Move both to `core/types.ts` so they cannot drift apart?
 
 ## 11. Evidence we rely on
 
@@ -406,7 +439,7 @@ per 30 seconds on a Sarvam number. A reminder under a minute is about ₹3.90.
 ```bash
 npm install          # once
 npm run dev          # server on :8080 and pages on :5173, both reloading
-npm test             # 112 tests
+npm test             # 187 tests
 npm run typecheck
 npm run build        # dist/server.mjs and dist/public
 npm start            # run the build on :8080
