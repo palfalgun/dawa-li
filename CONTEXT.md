@@ -262,6 +262,10 @@ ring. With `DEMO_MODE=false` it uses real time.
 otherwise the browser's own speech (Chrome and Edge; Firefox cannot listen), otherwise
 captions with tap and type. Every question must also be answerable by tapping.
 
+**When the microphone fails.** If `listen()` comes back empty within about a second, the
+microphone is missing or blocked. The page must then wait for a tap or typed answer; it
+must not treat that as the patient staying silent.
+
 **Settings** are in `.env.example`. All are optional.
 
 ## 7. Sarvam
@@ -348,6 +352,8 @@ per 30 seconds on a Sarvam number. A reminder under a minute is about ₹3.90.
 
 ## 9. Decisions (newest first)
 
+- **28 Nov** Development moves to Claude Code on each laptop, pushing with that laptop's
+  own GitHub login. The first cloud session could not push to this repo.
 - **28 Nov** Commits are authored as `falgunPal` with one-line messages. No Claude
   attribution in the repo.
 - **28 Nov** The repo lives under the GitHub account `palfalgun`.
