@@ -1,0 +1,15 @@
+{
+  "name": "@dawa/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=../../dist/server.mjs"
+  },
+  "dependencies": {
+    "@dawa/core": "*",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23"
+  }
+}

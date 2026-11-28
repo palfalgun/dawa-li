@@ -1,0 +1,29 @@
+{
+  "name": "dawa-li",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Dawa Li? A phone call that tells older patients which tablet to take, in their own language.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,web -c green,cyan \"npm run dev -w @dawa/server\" \"npm run dev -w @dawa/web\"",
+    "build": "npm run build -w @dawa/web && npm run build -w @dawa/server",
+    "start": "node dist/server.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "concurrently": "^10.0.7",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

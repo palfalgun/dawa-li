@@ -1,0 +1,124 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import type { PatientSummary } from "@dawa/core";
+import { api } from "../api";
+import { Icon, ServicePills, Shell } from "../components/ui";
+
+const DOORS = [
+  {
+    to: "/counter",
+    icon: "counter" as const,
+    step: "Once a month",
+    title: "At the medicine counter",
+    body: "The medicine giver explains each strip aloud. The page listens, reads the plan back, and saves it only after \"sahi hai\".",
+    cta: "Record a plan by voice",
+  },
+  {
+    to: "/phone/sample",
+    icon: "call" as const,
+    step: "Every day",
+    title: "The patient's phone",
+    body: "A keypad phone rings at medicine time. The call names the marked strip in the patient's own language and asks \"Dawa li?\"",
+    cta: "Hear the reminder call",
+  },
+  {
+    to: "/family/sample",
+    icon: "family" as const,
+    step: "Any time",
+    title: "The family's view",
+    body: "Today's doses, missed calls, and a warning when a parent says they feel unwell or the tablets are running out.",
+    cta: "See what the family sees",
+  },
+];
+
+export function Home() {
+  const [patients, setPatients] = useState<PatientSummary[]>([]);
+  useEffect(() => {
+    api.patients().then(setPatients).catch(() => {});
+  }, []);
+  const others = patients.filter((p) => p.id !== "sample");
+
+  return (
+    <Shell>
+      <section className="max-w-[46rem]">
+        <p className="text-[0.86rem] font-[680] tracking-[0.08em] text-teal uppercase">Voice-first · Healthcare</p>
+        <h1 className="mt-3 text-[clamp(2.3rem,1.5rem+3.6vw,4rem)] leading-[1.02] font-[780] tracking-[-0.035em]">
+          Dawa Li? <span className="native font-[700] text-teal">दवा ली?</span>
+        </h1>
+        <p className="mt-4 text-[clamp(1.08rem,1rem+0.4vw,1.3rem)] leading-relaxed text-muted">
+          A phone call that tells older patients who cannot read which tablet to take, in their own language, and tells the family when a dose is missed.
+        </p>
+      </section>
+
+      <section className="mt-9 grid gap-4 md:grid-cols-3">
+        {DOORS.map((d, i) => (
+          <Link
+            key={d.to}
+            to={d.to}
+            className="group flex flex-col rounded-card border border-line bg-white p-6 transition-[border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-teal"
+          >
+            <div className="flex items-center justify-between">
+              <span className="grid size-12 place-items-center rounded-2xl bg-teal-soft text-teal-deep">
+                <Icon name={d.icon} size={24} />
+              </span>
+              <span className="text-[0.8rem] font-[660] text-muted">
+                {i + 1} · {d.step}
+              </span>
+            </div>
+            <h2 className="mt-5 text-[1.3rem] leading-tight font-[720] tracking-[-0.02em]">{d.title}</h2>
+            <p className="mt-2 flex-1 text-[0.98rem] leading-relaxed text-muted">{d.body}</p>
+            <span className="mt-5 inline-flex items-center gap-2 font-[660] text-teal-deep">
+              {d.cta} <Icon name="arrow" size={18} className="transition-transform group-hover:translate-x-1" />
+            </span>
+          </Link>
+        ))}
+      </section>
+
+      <section className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <div className="rounded-card border border-line bg-white p-6">
+          <h2 className="text-[1.05rem] font-[700]">What is switched on</h2>
+          <p className="mt-1 text-[0.93rem] text-muted">Everything works with no keys. Add Sarvam keys to .env for Indian-language speech and real phone calls.</p>
+          <div className="mt-4">
+            <ServicePills />
+          </div>
+        </div>
+        <div className="rounded-card bg-ink p-6 text-white">
+          <h2 className="text-[1.05rem] font-[700]">What it will never do</h2>
+          <ul className="mt-3 grid gap-2 text-[0.95rem] text-white/80">
+            <li>Give medical advice, or change a dose.</li>
+            <li>Count silence or an unclear answer as "yes".</li>
+            <li>Let an AI model write what the patient hears. Every sentence is fixed.</li>
+          </ul>
+        </div>
+      </section>
+
+      {others.length ? (
+        <section className="mt-8">
+          <h2 className="text-[1.05rem] font-[700]">Plans recorded here</h2>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            {others.map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-3 rounded-card border border-line bg-white px-5 py-4">
+                <span>
+                  <span className="native font-[660]">{p.label}</span>
+                  <span className="ml-2 text-[0.9rem] text-muted">
+                    {p.phone} · {p.medicines} medicines
+                  </span>
+                </span>
+                <span className="flex gap-2 text-[0.9rem] font-[640] text-teal-deep">
+                  <Link to={`/phone/${p.id}`} className="rounded-full px-3 py-1.5 hover:bg-teal-soft">
+                    Phone
+                  </Link>
+                  <Link to={`/family/${p.id}`} className="rounded-full px-3 py-1.5 hover:bg-teal-soft">
+                    Family
+                  </Link>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <p className="mt-10 text-[0.86rem] text-muted">A working prototype for the Scaler × Wispr Flow "India Runs on Voice" hackathon. It is not a medical device and is not for use with real patients yet.</p>
+    </Shell>
+  );
+}

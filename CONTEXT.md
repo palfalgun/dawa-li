@@ -1,0 +1,408 @@
+# Dawa Li? Project context
+
+**This file is the single source of truth for the project.** Every person and every AI
+coding session reads it before doing anything. Whoever changes a decision, a data shape, a
+route, a setting, the folder layout or the status of a task updates this file in the same
+commit, and adds a line to section 9.
+
+Last updated: 28 Nov 2026, 4:15 pm IST (foundation built; pages not built yet).
+
+---
+
+## 1. What we are building
+
+**Dawa Li?** ("Did you take your medicine?") is a phone call that tells older patients who
+cannot read which tablet to take, in their own language, and tells the family when a dose
+is missed.
+
+- **Once a month, at the hospital medicine counter:** a family member opens a web page on
+  their smartphone. The medicine giver explains each medicine aloud, as they already do. The
+  page listens, the family marks each strip, the page reads the plan back, and it is saved
+  only after the medicine giver says "sahi hai".
+- **Every day, at home:** the patient's ordinary keypad phone rings at medicine time. A
+  voice names the marked strip and the number of tablets, then asks "Dawa li?". He only has
+  to say "haan".
+- **The family** sees today's doses, and is told when a dose is missed, when the patient
+  says he feels unwell, and five days before the tablets run out.
+
+It is mainly for older patients on daily tablets (BP, diabetes) who cannot read and have
+only a keypad phone. It also works on a smartphone, because the reminder is an ordinary call.
+
+## 2. The hackathon
+
+Scaler × Wispr Flow, "India Runs on Voice", Healthcare track. This repo is our Round 2 build.
+
+| What we submit | Rule |
+| --- | --- |
+| Public GitHub repo (this one) | Must start with `docker compose up` and show its main screen with **no `.env` and no real keys**. A feature that needs a key may show "key not set". `.env.example` lists every variable. |
+| YouTube demo | At most 3 minutes, public or unlisted. |
+| Pitch deck PDF | At most 30 pages and 10 MB. Only the text is read. Must cover: problem and solution, addressable market, third-party services (voice providers, models, APIs) with their cost or availability risks, go-to-market plan. |
+| Live link | Optional, a small bonus. |
+
+- The product must be **voice-first**: end users give it input by voice.
+- **Deadline: 30 Nov 2026.** One submission per team, final once verified.
+- Round 3 (finale, 13 Dec) continues the same idea.
+- **Our own schedule:** all code on 28 Nov. Test that night and on the morning of 29 Nov.
+  Record and upload the video on 29 Nov. Deck and submission by the evening of 30 Nov.
+
+## 3. Who does what
+
+| Track | Owner | Owns these files |
+| --- | --- | --- |
+| **Calls** | Falgun | `apps/web/src/pages/Phone.tsx`, `apps/server/**`, `packages/core/src/callFlow.ts`, `classify.ts`, `schedule.ts` |
+| **Counter and family** | Falgun's teammate | `apps/web/src/pages/Counter.tsx`, `Family.tsx`, `packages/core/src/parse.ts`, `cues.ts` |
+| **Shared** | both, in small separate commits | `packages/core/src/types.ts`, `api.ts`, `packs/*`, `apps/web/src/components/ui.tsx`, `apps/web/src/voice/speech.ts`, `apps/web/src/api.ts`, this file |
+
+The task list for each track is in section 8.
+
+## 4. How we work
+
+1. **Read this file first.** Then read the files your track owns.
+2. **Keep this file true.** Update it in the same commit as the change. Put the date and one
+   line in section 9. Tick tasks off in section 8.
+3. **One person per Claude session.** Each session works on its own branch (`calls`,
+   `counter`) and merges into `main` when a piece works. Pull `main` before each new task.
+4. **`main` must always work:** `npm test`, `npm run typecheck` and
+   `docker compose up --build` all pass before a merge.
+5. **Stay in your track's files.** A change to a shared file goes in its own small commit,
+   and you tell the other person to pull.
+6. **The repo is public.** Never commit `.env`, a key, a phone number of a real person, or
+   anything about a real patient.
+7. **Test voice in Chrome on a laptop** at `http://localhost:8080`. A cloud session has no
+   microphone.
+8. The safety rules in section 5.7 are not up for change without both owners agreeing.
+9. **Commits:** authored as `falgunPal`, never as Claude, with a one-line message and no
+   attribution lines. `CLAUDE.md` has the exact git settings.
+10. **How the two sessions share this file.** Sessions do not share memory, even on the
+    same account. This file travels through GitHub only: commit and push every change to
+    it straight away, and pull before each task. A change that sits unpushed, or on a
+    branch that is not merged into `main`, is invisible to the other session.
+
+## 5. The product in detail
+
+### 5.1 People
+
+- **Patient:** 60 to 80, often in a village, cannot read, keypad phone, speaks softly.
+- **Family member:** the son or daughter with a smartphone. Often lives in another city.
+- **Medicine giver:** the person at the hospital medicine counter. Busy, speaks fast, mixes
+  Hindi and English ("BD", "1-0-1").
+- **Helper (optional):** someone at home who gives the medicine. Calls can go to them.
+
+### 5.2 At the counter
+
+1. Patient's mobile number, said aloud, read back, confirmed.
+2. Patient's language.
+3. **Pehchaan:** "How does the patient recognise medicines?" (section 5.6).
+4. For each medicine, up to five:
+   - The medicine giver says when and how much. Rules turn that into doses
+     (`parseDose`). If the time of day was not said, the page asks.
+   - The family marks the strip, or describes it, depending on the pehchaan.
+   - The page reads that medicine back. "Sahi hai" keeps it, "galat" records it again.
+5. The whole plan is read back. The medicine giver says "sahi hai". Only then is it saved.
+   If the counter is too busy, the family can check it against the prescription instead,
+   and the plan is marked `confirmedBy: "family"`.
+6. A practice call goes to the patient's phone (section 5.4).
+
+Shorthand the parser understands: `1-0-1` means morning, afternoon, night, and each number
+is how many tablets (1 = take one, 0 = take none). `OD` once a day, `BD` twice a day,
+`TDS` three times a day, `HS` at bedtime.
+
+### 5.3 The reminder call
+
+Calls go out at **08:00, 14:00 and 21:00**, only for the times the plan has a tablet at.
+
+> "Namaste. Subah ke aath baje hain. Ek lakeer wale patte se ek goli, khane ke baad. Dawa li?"
+
+The first call a patient ever answers also says that this is a computer helper set up by
+the family. What he says is sorted into five kinds, checked in this order:
+
+| Kind | Examples | What the call does |
+| --- | --- | --- |
+| **Unwell** | "chakkar aa raha hai", "do baar kha li", "galat goli" | "Aapke parivaar ko khabar di ja rahi hai. Doctor ko dikhaiye." Family is told at once. Always wins, even after a "haan". |
+| **Repeat** | "kya?", "kaun si goli?" | Says the strips again, at most twice. |
+| **Later** | "abhi nahi", "nahi li", "leta hoon" | "Aadhe ghante mein phir phone aayega." Any "no" beats a "yes". |
+| **Yes** | "haan", "le li" | "Bahut accha. Dhanyavaad." Dose marked `said_yes`. |
+| **Unclear** | anything else, noise, silence | Asks once more in the simplest words, then ends the call. |
+
+Rules for trying again (`RULES` in `types.ts`):
+
+- "Later": call again after 30 minutes, at most twice. A third "later" tells the family.
+- Unclear, or not picked up: call again after 10 minutes. After two failed tries, the family
+  is told and the dose is marked missed.
+- A dose still open three hours after its time is marked missed.
+- **Silence is never a yes.** A "yes" the speech recogniser was unsure about (confidence
+  below 0.5) is asked again.
+
+### 5.4 The practice call
+
+The first call after a plan is saved. For each medicine: "Ek lakeer wala patta haath mein
+uthaiye. Mil jaye to haan boliye." If he cannot find one, the family is told before any
+real dose. This is our answer to "what if he does not understand the marks?".
+
+### 5.5 What the family sees
+
+Today's doses for each medicine and time, alerts, the days of supply left, how many tablets
+should be left in each strip if every dose was taken, and the call log with what was said.
+The screen says **"said yes"**, never "taken": a yes on the phone is not proof.
+
+### 5.6 Pehchaan: how a medicine is recognised
+
+Indian studies show most patients go by how a tablet or its pack looks, not by its name,
+and many who never went to school rely on someone else (section 11). So the family chooses.
+
+| Kind in code | What the call says | Notes |
+| --- | --- | --- |
+| `lines` | "ek lakeer wale patte se" | Pen lines we add. Black or blue, never red: a printed red line already means "prescription only". |
+| `colour` | "laal nishaan wale patte se" | A colour mark we add. Eight colours. |
+| `bands` | "do rubber band wale patte se" | By touch, for weak eyesight. Our own idea, not from a study. |
+| `box` | "subah wale dibbe ke har patte se" | A box per time of day. Every strip in a box must have the same number of tablets. |
+| `look` | "chhoti safed goli" | The family's own words. Looks change when the supplier changes, so re-ask at each refill. |
+| `purpose` | "sugar ki goli" | What it is for. |
+
+Also: `patient.callTo = "helper"` sends the call to whoever gives the medicine ("Papa ko
+subah ki dawa de dijiye"). **Not built:** recognising by name (a recording of a person
+saying the name). It waits for the doctor's opinion.
+
+Three rules: **ask, then check** (the practice call). **No twins:** two medicines can never
+share a description (`clashes`, also enforced by the server). **We add the mark where we
+can**, because it stays the same when the tablet's look changes.
+
+### 5.7 Safety rules
+
+The product never:
+
+1. Gives medical advice, or says to take, skip or double a tablet beyond the confirmed plan.
+2. Changes a dose or a time.
+3. Lets an AI model write what the patient hears. Every sentence is fixed text from a
+   language pack. An AI model may only help read the medicine giver's speech, and that is
+   always read back and confirmed by a person.
+4. Recognises or generates a medicine's name.
+5. Counts silence, noise or an unclear answer as "yes".
+6. Pretends to be a person.
+7. Saves a plan that was not read back and confirmed.
+
+## 6. How it is built
+
+One TypeScript project. One Docker container on one port. No database to install.
+
+```
+packages/core/      the brain: plain functions, no network, no browser. Shared by pages and server.
+  src/types.ts        data shapes and the retry rules
+  src/api.ts          what the server sends to the pages
+  src/packs/hi.ts     Hindi: every sentence said and every word listened for
+  src/packs/en.ts     English: same, and the English line shown under Hindi on screen
+  src/text.ts         folds Hindi spelling variants so matching is reliable
+  src/parse.ts        medicine giver's words -> doses          (parseDose, applyTimeAnswer)
+  src/cues.ts         pehchaan                                 (CUE_OPTIONS, clashes, nextCount)
+  src/classify.ts     patient's words -> one of five kinds     (classify, confirms, wantsMore)
+  src/callFlow.ts     the reminder and practice calls          (begin, onHeard, judge, callScript)
+  src/schedule.ts     dates, supply, tablets left
+  test/               102 tests: sentences in Hindi and English, call paths
+apps/server/        Hono server, bundled into one file
+  src/config.ts       settings from environment variables, all optional
+  src/store.ts        data in one JSON file, the clock, the sample patient
+  src/engine.ts       runs calls and the schedule; real calls through Sarvam
+  src/sarvam.ts       everything that talks to Sarvam
+  src/app.ts          the HTTP API, and serving the built pages
+  test/api.test.ts    10 tests: a morning dose end to end, with no keys
+apps/web/           React, Vite, Tailwind 4
+  src/pages/          Home (built) · Counter, Phone, Family (placeholders, see section 8)
+  src/components/ui.tsx   Shell, Button, Chip, Said, MicButton, CueMark, MedicineCard
+  src/voice/speech.ts     speak() and listen(): Sarvam, or the browser, or captions only
+  src/api.ts              every call to the server
+```
+
+**Three ideas hold it together**
+
+1. **One brain.** The call is a small state machine (`begin`, `onHeard`). The on-screen
+   phone, a real phone call and the tests all run the same code.
+2. **Languages are data.** Adding a language is adding one file in `packs/`.
+3. **Everything outside has a free default.** With no keys it uses the browser's speech and
+   an on-screen keypad phone. Keys switch on Sarvam speech and real calls.
+
+**The plan** is the contract between the counter and the calls:
+
+```json
+{
+  "patient": { "label": "Papa", "phone": "9876543210", "language": "hi", "pehchaan": "colour" },
+  "medicines": [
+    {
+      "cue": { "kind": "colour", "value": "red" },
+      "doses": { "morning": 1, "afternoon": 0, "night": 1 },
+      "food": "after",
+      "days": 30
+    }
+  ],
+  "confirmedBy": "medicine_giver"
+}
+```
+
+**API** (all under `/api`; typed in `packages/core/src/api.ts`, called from `apps/web/src/api.ts`)
+
+| Route | What it does |
+| --- | --- |
+| `GET /config` | Which services are on, languages, the clock |
+| `GET /patients`, `GET /patients/:id` | List, and one patient with plan, today's doses, alerts, calls |
+| `POST /plans` | Save a confirmed plan (body: the JSON above). Starts the practice call |
+| `POST /patients/:id/calls` | Call now: `{ purpose: "dose" or "practice", slot, channel }` |
+| `GET /patients/:id/incoming` | The on-screen phone asks: is a call ringing? |
+| `POST /calls/:id/answer` | Pick up. Returns what to say and whether to listen |
+| `POST /calls/:id/heard` | `{ text, confidence }`, or `text: null` for silence. Returns the next step |
+| `POST /calls/:id/hangup` | Not picked up |
+| `GET` and `POST /demo/clock` | `{ set: "08:00" }` or `{ advanceMin: 30 }` |
+| `POST /demo/reset` | Back to the sample patient |
+| `POST /voice/tts`, `POST /voice/stt` | Sarvam speech. Answers 501 `key_not_set` without a key |
+| `POST /hooks/sarvam` | Sarvam's call-result webhook |
+
+**The demo clock.** With `DEMO_MODE=true` (the default) the clock is frozen at 07:55 and
+moves only when asked, so a call fires when we say so. "Set 08:00" makes the morning call
+ring. With `DEMO_MODE=false` it uses real time.
+
+**Voice in the browser** (`voice/speech.ts`): Sarvam through our server if the key is set,
+otherwise the browser's own speech (Chrome and Edge; Firefox cannot listen), otherwise
+captions with tap and type. Every question must also be answerable by tapping.
+
+**Settings** are in `.env.example`. All are optional.
+
+## 7. Sarvam
+
+| We use | For | Key |
+| --- | --- | --- |
+| Speech-to-text `saaras:v4`, `POST api.sarvam.ai/speech-to-text` | Listening at the counter and on the on-screen phone | `SARVAM_API_KEY` |
+| Text-to-speech `bulbul:v3`, `POST api.sarvam.ai/text-to-speech` | Speaking. Each sentence is cached on disk, so it is paid for once | `SARVAM_API_KEY` |
+| Voice Agents, instant outbound call | A real call to a real phone | `SARVAM_AGENT_API_KEY` and five ids |
+
+**How a real call works.** Our server sends Sarvam the exact opening sentence
+(`initial_bot_message`) and every reply the agent may need (`agent_variables`: `reply_yes`,
+`reply_later`, `reply_repeat`, `reply_unwell`, `reply_unclear`, `reply_give_up`). When the
+call ends we fetch the transcript and **our own rules** (`judge`) decide the outcome. The
+agent runs the call; it does not decide whether a dose counts.
+
+**Setting up the agent** (Sarvam Voice Agents dashboard):
+
+1. Create a single-state agent. Language Hindi. A calm voice, slightly slow.
+2. Add six input variables: `reply_yes`, `reply_later`, `reply_repeat`, `reply_unwell`,
+   `reply_unclear`, `reply_give_up`.
+3. Instruction: "You are a medicine reminder call for an elderly patient. You have just
+   read the reminder and asked if they took their medicine. Never give medical advice.
+   Say only the sentences in the variables, word for word. If they feel unwell, took a
+   tablet twice or took a wrong tablet, say reply_unwell and end the call. If they ask
+   what or which, say reply_repeat and listen again, at most twice. If they say no, not
+   yet or later, say reply_later and end the call. If they clearly say yes, say reply_yes
+   and end the call. For anything else or silence, say reply_unclear once, then
+   reply_give_up, and end the call. Silence is never a yes."
+4. Commit a version. Copy the agent id (the agent's menu, "Copy agent ID").
+5. Phone number: Deploy, Phone Numbers. Either rent one from Sarvam (needs KYC; about ₹59
+   for 30 days) or connect your own telephony. Note the connection id and the number.
+6. Org id and workspace id are in the dashboard address. The API key is under Settings.
+
+**Cost** (Sarvam's pricing page, Nov 2026): ₹3.50 per started minute of call, plus ₹0.20
+per 30 seconds on a Sarvam number. A reminder under a minute is about ₹3.90.
+
+**Status: written from Sarvam's docs, not yet tested with real keys.**
+
+## 8. Status and tasks
+
+### Done
+
+- [x] Brain: parser, answer sorter, call flow, practice call, Hindi and English packs. 102 tests.
+- [x] Server: storage, demo clock, schedule, retries, alerts, API. 10 tests with no keys.
+- [x] Sarvam connectors: speech and real calls (untested).
+- [x] Web: design, shared components, speech module, home page.
+- [x] Docker: `Dockerfile`, `docker-compose.yml`, `.env.example`. The bundle runs alone.
+
+### Calls track (Falgun)
+
+- [ ] **P1 Phone page** (`pages/Phone.tsx`): a keypad phone on screen. Ask
+      `api.incoming` every second or so. Ring (`ringtone()`), answer, speak each line with
+      `speak()`, listen about 6 seconds with `listen()`, send `api.heard`. Chips for the
+      five answers and for silence. Demo clock buttons and "call now".
+- [ ] **P2 Sarvam speech:** put the key in `.env`, test `/api/voice/tts` and `/api/voice/stt`.
+- [ ] **P3 Real call:** set up the agent (section 7), ring one real keypad phone.
+- [ ] **P4 Docker check:** fresh clone, no `.env`, `docker compose up --build`, on a laptop.
+- [ ] **P5** README, the 3-minute video, the pitch deck.
+
+### Counter and family track (teammate)
+
+- [ ] **C1 Counter frame** (`pages/Counter.tsx`): a Start button (browsers need a tap
+      before they play sound), then what the page says (`Said`), a `MicButton`,
+      quick-answer `Chip`s and a typed fallback.
+- [ ] **C2 Steps:** phone number (`digitsOnly`, read back, `confirms`), language,
+      pehchaan (`CUE_OPTIONS`, `parseCueKind`), then for each medicine: `parseDose`, ask
+      the time if `uncertain` has `"time"` (`applyTimeAnswer`), mark or describe the strip
+      (`nextCount`, `pack.counter.mark`, `parseColour`, `parsePurpose`; `clashes` must be
+      false), read back (`pack.counter.readBack`), `confirms`, "another?" (`wantsMore`).
+- [ ] **C3 Save:** read the whole plan back, "sahi hai", `api.savePlan`, then links to
+      the phone and family pages. A visible "family checked it" choice for a busy counter.
+- [ ] **C4 Sample buttons** so the whole flow can be shown with no microphone.
+- [ ] **C5 Family page** (`pages/Family.tsx`): ask `api.patient(id)` every few seconds.
+      Alerts, today's doses with "said yes", `MedicineCard`, `tabletsLeft`, supply, call log.
+- [ ] **C6 (if time)** Marathi: copy `packs/hi.ts` to `mr.ts`, translate with a native
+      speaker, add it to `packs/index.ts` and `LangCode`.
+
+### Later
+
+- [ ] Recognising a medicine by a recorded name (after the doctor's opinion).
+- [ ] More languages. Sarvam listens in 22 Indian languages and speaks in 11.
+- [ ] A count of tablets left, entered by the family each month.
+
+## 9. Decisions (newest first)
+
+- **28 Nov** Commits are authored as `falgunPal` with one-line messages. No Claude
+  attribution in the repo.
+- **28 Nov** The repo lives under the GitHub account `palfalgun`.
+- **28 Nov** Real calls go through Sarvam Voice Agents. The agent reads our fixed
+  sentences; our own rules judge the transcript.
+- **28 Nov** The default is demo mode: frozen clock, on-screen phone, browser speech.
+- **28 Nov** Six pehchaan kinds, plus calls to a helper. Recognising by name waits.
+- **28 Nov** The first call after saving a plan is a practice call.
+- **28 Nov** Doses are `said_yes`, never "taken".
+- **28 Nov** TypeScript everywhere. Hono server bundled to one file. Data in one JSON
+  file, so there is nothing to install; a database can replace `store.ts` later.
+- **28 Nov** The parser and the answer sorter are rules with tests, not an AI model.
+
+## 10. Open questions
+
+- A doctor is reviewing the idea. Waiting on: strips or loose tablets in government
+  dispensaries; whether a reminder 30 minutes late is safe; which words should send
+  someone straight to hospital; what to say after a double dose.
+- Does the Round 2 page say how builds are scored?
+- Can the second team member still be added? Round 1 said the team locks at first submission.
+- How long does Sarvam's KYC for a rented number take?
+
+## 11. Evidence we rely on
+
+- Rural Gujarat, 150 patients: 60% identify medicines by the tablet's look, 39% by the
+  pack, 27% by brand name, 11% not by themselves (7 of the 17 with no schooling).
+  [JAPI 2025](https://www.japi.org/article/japi-73-10-66)
+- South Indian government hospital, 167 patients: 58% by colour, shape and size.
+  [IJPPS](https://journals.innovareacademics.in/index.php/ijpps/article/view/4971)
+- JIPMER: 22.4% forgot doses, 11.0% took a wrong dose, 10.1% a wrong medicine.
+  [IJRMS](https://www.msjonline.org/index.php/ijrms/article/view/15783)
+- Delhi government hospital, 500 patients: about 60 seconds per patient at the counter.
+  [MAMC Journal](https://doaj.org/article/5c3f05c48aba4dea93763a39dddb633d)
+- Dehradun: only 9.5% of illiterate patients understood all 10 standard pictograms, even
+  after explanation, so we use no picture symbols.
+  [PMC3122047](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3122047/)
+- US studies: the odds of stopping a medicine rose 34% after its colour changed and 66%
+  after its shape changed.
+  [ScienceDaily](https://www.sciencedaily.com/releases/2014/07/140714213630.htm)
+- US trial of automated reminder calls, 21,752 adults: adherence rose only 1.6 to 3.7
+  points. So "haan" is not our proof; tablet counts are.
+  [AJMC](https://www.ajmc.com/view/improving-adherence-to-cardiovascular-disease-medications-with-information-technology)
+- About 14% of Indians aged 50 and above have impaired vision.
+  [National survey 2015 to 2019](https://indiavisionatlasnpcb.aiims.edu/?p=747)
+- 5.57 crore people on BP treatment and 3.39 crore on diabetes treatment in government
+  facilities. [PIB, Feb 2026](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2243768&reg=3&lang=1)
+
+## 12. Commands
+
+```bash
+npm install          # once
+npm run dev          # server on :8080 and pages on :5173, both reloading
+npm test             # 112 tests
+npm run typecheck
+npm run build        # dist/server.mjs and dist/public
+npm start            # run the build on :8080
+docker compose up --build   # what the judges run; open http://localhost:8080
+```

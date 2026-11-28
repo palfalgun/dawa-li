@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+/* Calm and clinical: warm paper, near-black ink, one teal accent. */
+@theme {
+  --color-paper: #f5f4ef;
+  --color-ink: #15181c;
+  --color-muted: #5b626b;
+  --color-line: #dedcd3;
+  --color-teal: #0f6b62;
+  --color-teal-deep: #0a4f48;
+  --color-teal-soft: #e2f0ed;
+  --color-amber: #a15c07;
+  --color-amber-soft: #fcf1dc;
+  --color-danger: #b42318;
+  --color-danger-soft: #fdebe8;
+  --color-ok: #1a7f4b;
+  --color-ok-soft: #e4f3ea;
+
+  --font-sans: "Inter Variable", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-card: 1.25rem;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "tnum" 1, "cv11" 1;
+    letter-spacing: -0.006em;
+  }
+  :focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--color-teal) 55%, transparent);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+/* Hindi needs a little more line height than Latin text. */
+@utility native {
+  font-family: "Noto Sans Devanagari", "Inter Variable", system-ui, sans-serif;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+
+@keyframes ring {
+  0%, 100% { transform: rotate(0deg); }
+  10%, 30% { transform: rotate(-7deg); }
+  20%, 40% { transform: rotate(7deg); }
+  50% { transform: rotate(0deg); }
+}
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-teal) 45%, transparent); }
+  100% { box-shadow: 0 0 0 22px transparent; }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@utility animate-ring {
+  animation: ring 1.1s ease-in-out infinite;
+}
+@utility animate-listen {
+  animation: pulse-ring 1.3s ease-out infinite;
+}
+@utility animate-rise {
+  animation: rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
