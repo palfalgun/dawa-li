@@ -5,7 +5,7 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 28 Nov 2026, 5:55 pm IST (counter and family pages built on the `counter`
+Last updated: 28 Nov 2026, 6:01 pm IST (counter and family pages built on the `counter`
 branch; phone page not built yet).
 
 ---
@@ -72,8 +72,9 @@ The task list for each track is in section 8.
 7. **Test voice in Chrome on a laptop** at `http://localhost:8080`. A cloud session has no
    microphone.
 8. The safety rules in section 5.7 are not up for change without both owners agreeing.
-9. **Commits:** authored as `falgunPal`, never as Claude, with a one-line message and no
-   attribution lines. `CLAUDE.md` has the exact git settings.
+9. **Commits:** each person commits under their own GitHub name (`falgunPal`, `adi-ray`),
+   never as Claude, with a one-line message and no attribution lines. `CLAUDE.md` has the
+   exact git settings.
 10. **How the two sessions share this file.** Sessions do not share memory, even on the
     same account. This file travels through GitHub only: commit and push every change to
     it straight away, and pull before each task. A change that sits unpushed, or on a
@@ -367,6 +368,8 @@ per 30 seconds on a Sarvam number. A reminder under a minute is about ₹3.90.
 
 ## 9. Decisions (newest first)
 
+- **28 Nov** Each person commits under their own GitHub name: `falgunPal` on the calls
+  track, `adi-ray` on the counter and family track. Still never as Claude.
 - **28 Nov** The conversation at the counter is a state machine in `core/counterFlow.ts`,
   like the call, with its own tests. `Counter.tsx` only speaks, listens and draws.
 - **28 Nov** A plan can be confirmed only after the page has read all of it aloud, and
