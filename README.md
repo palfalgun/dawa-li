@@ -32,13 +32,15 @@ The app opens in English. The switch at the top right of every page changes the 
 to हिन्दी: everything it says or shows as a sentence is in that one language, and the pharmacy
 page speaks and listens in it. A call is always spoken in the patient's own language.
 
-1. **The daily call.** Open <http://localhost:8080/phone/sample>. The clock is frozen at
-   7:55 am. Press **8:00 am** and the on-screen keypad phone rings. Press **Answer**. It
-   names the strip and asks "क्या आपने दवा ले ली?" in Hindi, and the screen shows what it says. Say
-   "haan", or tap **Yes**.
-2. **The other answers.** Press **Reset demo**, ring it again, and try **Stay silent**,
-   "abhi nahi" or "chakkar aa raha hai". Silence is never a yes; "not yet" brings a second
-   call 30 minutes later (press **+30 min**); feeling unwell tells the family at once.
+1. **The daily call.** Open <http://localhost:8080/phone/sample>. The page leads you one
+   step at a time. The clock is frozen at 7:55 am. Press **8:00 am** and the on-screen
+   keypad phone rings. Press **Answer**. It names the strip and asks "क्या आपने दवा ले ली?" in
+   Hindi, and the screen shows what it says. Say "haan", or tap **Yes**.
+2. **The other answers.** Press **Hear another call**, pick the next time, and try
+   **Stay silent**, "abhi nahi" or "chakkar aa raha hai". Silence is never a yes; "not yet"
+   brings a second call 30 minutes later (the page then offers **+30 min**); feeling unwell
+   tells the family at once. **All controls**, at the top right of the page, lays out the
+   whole demo clock, the practice call and **Reset demo**.
 3. **The family's view.** Open <http://localhost:8080/family/sample>: today's doses, alerts,
    the tablets that should be left, and what was said on each call.
 4. **The pharmacy.** Open <http://localhost:8080/counter> (**Pharmacy** in the menu) and record a plan by voice, or
