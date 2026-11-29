@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 28 Nov 2026, 6:01 pm IST (counter and family pages built on the `counter`
-branch; phone page not built yet).
+Last updated: 29 Nov 2026, 1:46 pm IST (counter, family and phone pages all built and
+joined on the `calls` branch; real calls still wait for the Sarvam keys).
 
 ---
 
@@ -218,9 +218,9 @@ apps/server/        Hono server, bundled into one file
   src/engine.ts       runs calls and the schedule; real calls through Sarvam
   src/sarvam.ts       everything that talks to Sarvam
   src/app.ts          the HTTP API, and serving the built pages
-  test/api.test.ts    10 tests: a morning dose end to end, with no keys
+  test/api.test.ts    16 tests: a morning dose end to end with no keys; real calls with Sarvam stubbed
 apps/web/           React, Vite, Tailwind 4
-  src/pages/          Home, Counter, Family (built) · Phone (placeholder, see section 8)
+  src/pages/          Home, Counter, Family, Phone (all built)
   src/components/ui.tsx   Shell, Button, Chip, Said, MicButton, CueMark, MedicineCard
   src/voice/speech.ts     speak() and listen(): Sarvam, or the browser, or captions only
   src/api.ts              every call to the server
@@ -258,9 +258,9 @@ apps/web/           React, Vite, Tailwind 4
 | Route | What it does |
 | --- | --- |
 | `GET /config` | Which services are on, languages, the clock |
-| `GET /patients`, `GET /patients/:id` | List, and one patient with plan, today's doses, alerts, calls |
+| `GET /patients`, `GET /patients/:id` | List, and one patient with plan, today's doses (of the plan in force only), alerts, calls |
 | `POST /plans` | Save a confirmed plan (body: the JSON above). Starts the practice call |
-| `POST /patients/:id/calls` | Call now: `{ purpose: "dose" or "practice", slot, channel }` |
+| `POST /patients/:id/calls` | Call now: `{ purpose: "dose" or "practice", slot, channel }`. A real call (`channel: "sarvam_phone"`) is refused for the sample patient (403 `sample_patient`) and for a practice call (400 `dose_calls_only`) |
 | `GET /patients/:id/incoming` | The on-screen phone asks: is a call ringing? |
 | `POST /calls/:id/answer` | Pick up. Returns what to say and whether to listen |
 | `POST /calls/:id/heard` | `{ text, confidence }`, or `text: null` for silence. Returns the next step |
@@ -280,7 +280,9 @@ captions with tap and type. Every question must also be answerable by tapping.
 
 **When the microphone fails.** If `listen()` comes back empty within about a second, the
 microphone is missing or blocked. The page must then wait for a tap or typed answer; it
-must not treat that as the patient staying silent.
+must not treat that as the patient staying silent. The same holds while the browser is
+still asking whether the page may use the microphone: an empty answer then is not silence
+either. `listenOnce` in `pages/Phone.tsx` does both checks and can be copied.
 
 **Settings** are in `.env.example`. All are optional.
 
@@ -319,27 +321,41 @@ agent runs the call; it does not decide whether a dose counts.
 **Cost** (Sarvam's pricing page, Nov 2026): ₹3.50 per started minute of call, plus ₹0.20
 per 30 seconds on a Sarvam number. A reminder under a minute is about ₹3.90.
 
-**Status: written from Sarvam's docs, not yet tested with real keys.**
+**Status: written from Sarvam's docs, not yet tested with real keys.** Checked again
+against the docs on 28 Nov (speech, outbound call, webhook, attempts, transcript): every
+address, header and field name matches. Worth knowing from that read: the default voice is
+`shubh`; a call's result arrives with `status` `connected`, `no_answer`, `busy` or `failed`;
+Sarvam's list of attempts is up to a minute old, and a transcript is empty until it is ready.
 
 ## 8. Status and tasks
 
 ### Done
 
 - [x] Brain: parser, answer sorter, call flow, practice call, Hindi and English packs. 102 tests.
-- [x] Server: storage, demo clock, schedule, retries, alerts, API. 10 tests with no keys.
+- [x] Server: storage, demo clock, schedule, retries, alerts, API. 16 tests with no keys.
 - [x] Sarvam connectors: speech and real calls (untested).
 - [x] Web: design, shared components, speech module, home page.
 - [x] Docker: `Dockerfile`, `docker-compose.yml`, `.env.example`. The bundle runs alone.
 
 ### Calls track (Falgun)
 
-- [ ] **P1 Phone page** (`pages/Phone.tsx`): a keypad phone on screen. Ask
+- [x] **P1 Phone page** (`pages/Phone.tsx`): a keypad phone on screen. Ask
       `api.incoming` every second or so. Ring (`ringtone()`), answer, speak each line with
       `speak()`, listen about 6 seconds with `listen()`, send `api.heard`. Chips for the
       five answers and for silence. Demo clock buttons and "call now".
+      Built 28 Nov. Every check in the brief passes in Chrome by tapping and with a
+      scripted microphone, at 360 px and on a laptop. **Still to check by ear:** saying
+      "haan" aloud, and that the page never answers its own question (section 10).
 - [ ] **P2 Sarvam speech:** put the key in `.env`, test `/api/voice/tts` and `/api/voice/stt`.
+      Waiting for the key. `sarvam.ts` matches the docs (section 7).
 - [ ] **P3 Real call:** set up the agent (section 7), ring one real keypad phone.
+      Ready and waiting for the agent keys: the server refuses a real call to the sample
+      patient, the phone page has a "Ring the real phone" switch, and tests cover a real
+      call with Sarvam stubbed.
 - [ ] **P4 Docker check:** fresh clone, no `.env`, `docker compose up --build`, on a laptop.
+      Docker is not installed on Falgun's laptop. Checked the same steps without it: a
+      clean copy, `npm ci`, `npm run build`, then only `dist` started with no `.env`. The
+      home page, the phone page and whole calls work. Docker itself still has to be run.
 - [ ] **P5** README, the 3-minute video, the pitch deck.
 
 ### Counter and family track (teammate)
@@ -368,6 +384,21 @@ per 30 seconds on a Sarvam number. A reminder under a minute is about ₹3.90.
 
 ## 9. Decisions (newest first)
 
+- **28 Nov** A real call never goes to the sample patient. His number is made up and may
+  be a stranger's, so the server refuses it, keys or no keys.
+- **28 Nov** Real calls are dose calls only. The practice call stays on the on-screen
+  phone: the phone agent would stop after the first "haan", and our rules would then tell
+  the family he could not find his medicines.
+- **28 Nov** A real call counts as "not picked up" only when Sarvam says `no_answer`,
+  `busy` or `failed`. Any other status may be a phone that is still ringing, and an empty
+  transcript is one that is not ready, so the server asks again.
+- **28 Nov** The server's tests never use the keys in `.env` and cannot reach the network,
+  so `npm test` can never ring a phone or spend credits.
+- **28 Nov** On the on-screen phone, hanging up or leaving the page ends the call as "no
+  clear answer", like a dropped line, so a call is never left open.
+- **28 Nov** `GET /patients/:id` gives today's doses of the plan in force only. When a plan
+  was recorded again the same day, the replaced plan's doses came along too, and the
+  family page showed "not yet" for a dose he had said yes to.
 - **28 Nov** Each person commits under their own GitHub name: `falgunPal` on the calls
   track, `adi-ray` on the counter and family track. Still never as Claude.
 - **28 Nov** The conversation at the counter is a state machine in `core/counterFlow.ts`,
@@ -402,6 +433,10 @@ per 30 seconds on a Sarvam number. A reminder under a minute is about ₹3.90.
 - A doctor is reviewing the idea. Waiting on: strips or loose tablets in government
   dispensaries; whether a reminder 30 minutes late is safe; which words should send
   someone straight to hospital; what to say after a double dose.
+- The call's question ends in "li" ("Dawa li?"), and "li" is a word the answer sorter
+  counts as yes. If a microphone hears the call's own loudspeaker, the call answers
+  itself. The on-screen phone never listens while it speaks and waits a third of a second
+  after its last word. Is that enough on a real laptop? Should "li" alone count as yes?
 - Does the Round 2 page say how builds are scored?
 - Can the second team member still be added? Round 1 said the team locks at first submission.
 - How long does Sarvam's KYC for a rented number take?
@@ -442,7 +477,7 @@ per 30 seconds on a Sarvam number. A reminder under a minute is about ₹3.90.
 ```bash
 npm install          # once
 npm run dev          # server on :8080 and pages on :5173, both reloading
-npm test             # 187 tests
+npm test             # 193 tests
 npm run typecheck
 npm run build        # dist/server.mjs and dist/public
 npm start            # run the build on :8080
