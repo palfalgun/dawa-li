@@ -1,6 +1,6 @@
 import type { AnswerKind } from "./types";
 import type { Pack } from "./packs/types";
-import { findPhrase, norm } from "./text";
+import { findKey, findPhrase, norm } from "./text";
 
 /*
  * Sorts what the patient said into one of five kinds. This is the part that must never go
@@ -47,9 +47,26 @@ export function classify(said: string | null | undefined, pack: Pack, confidence
   return { kind: "unclear" };
 }
 
-/** Yes or no at the counter: "sahi hai" / "galat". A "no" beats a "yes" here too. */
+/** A tablet, in the ways it gets written. */
+const TABLET = ["गोली", "गोलियां", "गोलियाँ", "टैबलेट", "कैप्सूल", "goli", "goliyan", "tablet", "tablets", "capsule", "capsules"];
+/** "1-0-1", with any dash and either kind of digit. */
+const SHORTHAND = /[0-9०-९]\s*[-–—]\s*[0-9०-९]\s*[-–—]\s*[0-9०-९]/;
+
+/** True when the words carry a medicine instruction: a time of day, a tablet, or "1-0-1". */
+function namesADose(said: string, pack: Pack): boolean {
+  return Boolean(findKey(said, pack.hear.slots)) || Boolean(findPhrase(said, TABLET)) || SHORTHAND.test(said);
+}
+
+/**
+ * Yes or no at the counter: "sahi hai" / "galat". A "no" beats a "yes" here too.
+ *
+ * "Theek hai, agli dawa subah ek goli" is somebody still dictating, and the page's own
+ * read-back picked up by a microphone ("... subah ek goli. Sahi hai?") sounds the same.
+ * Neither confirms anything, so words that carry a medicine instruction are never a yes.
+ */
 export function confirms(said: string, pack: Pack): boolean | null {
   if (findPhrase(said, pack.hear.reject)) return false;
+  if (namesADose(said, pack)) return null;
   if (findPhrase(said, pack.hear.confirm)) return true;
   return null;
 }
@@ -61,6 +78,6 @@ export function saysDone(said: string, pack: Pack): boolean {
 /** "Aur dawa hai?" -> true for more, false for "bas", null if unclear. */
 export function wantsMore(said: string, pack: Pack): boolean | null {
   if (findPhrase(said, pack.hear.noMore)) return false;
-  if (findPhrase(said, pack.hear.confirm) || findPhrase(said, ["है", "और है", "hai", "aur hai", "one more", "more"])) return true;
+  if (findPhrase(said, pack.hear.confirm) || findPhrase(said, ["है", "हैं", "और है", "और", "hai", "hain", "aur hai", "aur", "one more", "more", "another"])) return true;
   return null;
 }

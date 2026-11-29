@@ -10,10 +10,12 @@ import {
   judge,
   nextCount,
   onHeard,
+  parseDose,
   practiceItems,
   renderLines,
   supply,
   tabletsLeft,
+  wantsMore,
   type AnswerKind,
   type CallContext,
   type Medicine,
@@ -224,6 +226,27 @@ describe("pehchaan and supply", () => {
     expect(confirms("सही है", hi)).toBe(true);
     expect(confirms("नहीं, गलत है", hi)).toBe(false);
     expect(confirms("हम्म", hi)).toBeNull();
+  });
+  it("does not take words that carry on dictating, or its own read-back, as sahi hai", () => {
+    for (const said of ["ठीक है, अगली दवा सुबह एक गोली", "जी, रात को एक गोली", "haan ji BP ki goli subah ek", "Theek hai, 1-0-1"]) {
+      expect(confirms(said, hi), said).toBeNull();
+    }
+    expect(confirms("ok next one is morning one tablet", en)).toBeNull();
+    expect(confirms("एक लकीर वाला पत्ता: सुबह एक गोली, रात को आधी गोली, खाने के बाद। 30 दिन की दवा। सही है?", hi)).toBeNull();
+    // a plain yes still counts, however it is spelled or dressed up
+    for (const said of ["हाँ जी, सही है", "Haan ji, bilkul sahi hai.", "ek dum sahi hai", "Thik hai."]) expect(confirms(said, hi), said).toBe(true);
+    // and a no still beats everything
+    expect(confirms("नहीं, सुबह एक गोली गलत है", hi)).toBe(false);
+  });
+  it("reads the spellings a dictation tool writes", () => {
+    expect(parseDose("Subha ek goli, khaane ke baad.", hi)).toMatchObject({ doses: { morning: 1, afternoon: 0, night: 0 }, food: "after" });
+    expect(parseDose("Ek goli subah, ek goli sham ko.", hi).doses).toEqual({ morning: 1, afternoon: 0, night: 1 });
+    expect(parseDose("Raat ko adhi goli.", hi).doses.night).toBe(0.5);
+    expect(parseDose("ढाई गोली सुबह", hi).doses.morning).toBe(2.5);
+    // "saath" is also "with": "khane ke saath" is not sixty days of tablets
+    expect(parseDose("khane ke saath din mein do baar", hi).days).toBeNull();
+    expect(wantsMore("Aur hain.", hi)).toBe(true);
+    expect(wantsMore("और नहीं", hi)).toBe(false);
   });
   it("warns five days before the tablets run out", () => {
     const plan = { medicines, startDate: "2026-11-01" };
