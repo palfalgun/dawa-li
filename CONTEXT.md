@@ -5,8 +5,9 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 30 Nov 2026, 2:05 am IST (the idea deck is rewritten around the brief's four
-parts; it waits for Falgun's review, the team and how Wispr Flow was used while building).
+Last updated: 30 Nov 2026, 2:10 am IST (the phone page leads a first visitor one step at a
+time, with every control behind "All controls"; every page has the one wide frame and
+fills it).
 
 ---
 
@@ -67,6 +68,11 @@ pop-ups, the on-screen phone drawn in a hand, and the home page as a landing pag
 opens on the call's question beside a capsule that comes together (section 9). They touch
 `ui.tsx`, `main.tsx` and all four pages, and the teammate pushes them straight to `main`:
 pull before changing those files again.
+
+**On 30 Nov the same session changed the phone page** (`Phone.tsx`): it now leads a first
+visitor one step at a time, and its controls are behind "All controls" (section 6). It also
+gave every page the one wide frame (`Shell` in `ui.tsx`). **Whoever records the video:** open
+"All controls" once on the phone page, and the page is as the script knows it.
 
 | Track | Owner | Owns these files |
 | --- | --- | --- |
@@ -406,6 +412,22 @@ leads to the step after it. Pointing counts only when the pointer itself moves: 
 that slide under a pointer lying still choose nothing. On a phone, and on a screen too
 short for them (under about 650 px of page), the steps scroll as any page does.
 
+**The phone page leads one step at a time** (`Phone.tsx`). A first visitor sees the phone
+and one thing to do: step 1, a medicine time to pick (in the demo, the plan's times that
+will ring, today's or tomorrow's; a call that was put off comes first, as "+30 min"; live,
+a call to make now); step 2, the ringing phone to answer; step 3, the call's words and the
+answers; then how the call ended, with two things to do next: see what the family sees, or
+hear another call. Three pills at the top show the step. Everything else the page can do
+(the whole demo clock, calls of every kind, the practice call, the real phone, the reset)
+is laid out by **"All controls"**, at the top right of the page. The browser remembers
+whether that is open (`dawa.phone.controls`). With it open the page is as it was before,
+and the first step's card gives way to the old "No call right now" box.
+
+**Every page has the one frame** (`Shell` in `ui.tsx`, 76rem wide), so the name and the menu
+stay where they are from page to page. A page fills it. On a wide screen the pharmacy's
+start screen stands in two columns, its three steps beside its words, so that Start is in
+view without scrolling. On a phone it is one column, as before.
+
 **Three ideas hold it together**
 
 1. **One brain.** The call is a small state machine (`begin`, `onHeard`). The on-screen
@@ -690,6 +712,10 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       were brought in line. Later that night, after the call's sentences were rewritten,
       the README's picture of the phone page was taken again; the other pictures, and the
       five on the home page, were compared with the screens and still match.
+      **30 Nov: the phone page now opens on one step at a time** (C18). The 8:00 am button
+      and Answer are where a visitor needs them; the rest of the demo clock, Call now, the
+      practice call and Reset demo are behind "All controls" at the top right of that page.
+      Open it once and the browser keeps it open. Run the script once more before recording.
 - [x] **P7 Live mode** (`DEMO_MODE=false`, section 6). Done 29 Nov: no sample patient or
       sample answers, demo routes refused, links that cannot be guessed, no list of
       patients, the real phone rung on schedule when the calling keys are set, limits on
@@ -800,6 +826,17 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       1515 by 697 (the teammate's screen), 1280 by 900, 1280 by 600 and 360 px wide, and
       with less movement asked for: 46 checks, and the home page's 68 still pass.
 
+- [x] **C18 The phone page, one step at a time; one frame for every page** (`Phone.tsx`,
+      `ui.tsx`, `Home.tsx`, `Counter.tsx`). Done 30 Nov, after the teammate found the phone
+      page showed too much at once (section 6). Every control and its name is kept, behind
+      "All controls". The pharmacy's start screen fills the frame too. Checked in Chrome at
+      1515 by 697 and at 360 px wide, for a new plan's practice call, and in live mode: 48
+      checks. The frame, and the two screens that fill it, at five widths and in live mode:
+      130 checks. The older checks still pass (modal 68, language 90, home 68, changing
+      name 72, capsule 74, steps 46). The image was built with Docker from this code with
+      no `.env`, and the 48 and the 130 pass against the container. The README's three
+      pictures were taken again. **Not checked:** on a real phone.
+
 ### Later
 
 - [ ] Recognising a medicine by a recorded name (after the doctor's opinion).
@@ -826,8 +863,24 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
   scrolled, for instance after "See how it works", the names slid under a pointer lying
   still and the browser reported that as pointing: the step under the pointer was chosen,
   not the first.
-- **30 Nov** "Request a demo" is still not built. The teammate asked where it was. It
-  waits for one answer: where a request goes (section 10).
+- **30 Nov** The phone page leads a first visitor one step at a time. The teammate found
+  that the page the home page's button opens showed everything at once: the phone, an empty
+  box, the demo clock with four buttons, calls of three kinds and a reset. Now it shows the
+  one thing to do next, and the rest is behind "All controls" for someone who knows the
+  page. No control was taken away or renamed.
+- **30 Nov** After a call the page says what to do next: see what the family sees, or hear
+  another call. For another call it offers only times that will ring: a call that was put
+  off first, then the plan's times, today's or tomorrow's. Before, pressing a time whose
+  call had already been answered did nothing, and nothing said why.
+- **30 Nov** "Request a demo" meant this guided demo, not a form to write to us. Asked
+  where a request should go, the teammate answered with the step-by-step phone page. So no
+  form or address is built, and the open question about it is closed.
+- **30 Nov** Every page has the one wide frame. The counter and family pages were narrower
+  than the home and phone pages, so the name and the menu jumped from page to page, and
+  the teammate still saw too much empty room at the sides.
+- **30 Nov** The pharmacy's start screen stands in two columns on a wide screen. In the
+  wide frame its one column left the right half of the screen empty, and Start was below
+  the edge of a laptop's screen. Its words and its order on a phone are unchanged.
 - **30 Nov** The phone on the screen sounds like a phone. Falgun heard that its voice was
   not the voice of the real call. It was the same voice, played bright and full through a
   loudspeaker; it now passes a filter fitted to the recording of a real call (section 6,
@@ -877,7 +930,8 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - **29 Nov** The home page is a landing page, not a list of doors. The teammate asked for
   it: a visitor should be told what this is before being handed a page of controls. Its
   one button opens the live demo. A "Request a demo" button was asked for too and is not
-  built: nothing in the app can receive a request yet (section 10).
+  built: nothing in the app can receive a request yet. (On 30 Nov it turned out to mean a
+  guided demo: see above.)
 - **29 Nov** One library for movement, `framer-motion`. The three-steps component was
   built with it, after a design the teammate brought that used a second library (GSAP)
   and stock photographs: we use neither. Its pictures are our own screens, served by the
@@ -1055,10 +1109,6 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - The changing name on the home page cannot be stopped by touch: a finger cannot rest on
   a line, and its stop button is reached with a keyboard or a screen reader. Is that
   enough, or should a tap on the name stop it too?
-- "Request a demo": where would a request go? An address to write to has to be one the
-  team is happy to publish; a form stores people's names and numbers, and needs a privacy
-  note and someone to read it. Until that is settled the home page's button opens the
-  live demo.
 - Should the app open in English or in Hindi? English was chosen so that every judge can
   read the screens. A counter in real use would rather open in Hindi. It is one line
   (`OPENS_IN` in `ui.tsx`).
