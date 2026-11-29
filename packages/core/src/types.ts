@@ -137,6 +137,8 @@ export interface Alert {
   message: string;
   gloss?: string;
   createdAt: string;
+  /** The plan this is about, when it is about one: "the tablets are running out" is. */
+  planId?: string;
 }
 
 /** What the counter page sends when the plan has been read back and confirmed. */
