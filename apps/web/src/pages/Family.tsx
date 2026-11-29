@@ -3,7 +3,6 @@ import { Link, useParams } from "react-router-dom";
 import {
   SLOTS,
   SLOT_TIME,
-  en,
   getPack,
   tabletsLeft,
   type Alert,
@@ -18,7 +17,7 @@ import {
   type Slot,
 } from "@dawa/core";
 import { ApiError, api } from "../api";
-import { CueMark, Icon, Shell, slotLabel, useConfig } from "../components/ui";
+import { CueMark, Icon, Shell, slotLabel, useConfig, useLanguage } from "../components/ui";
 
 /*
  * What the family sees: today's doses, alerts, how long the tablets last, and the calls.
@@ -132,6 +131,8 @@ export function Family() {
   const [problem, setProblem] = useState<"missing" | "offline" | null>(null);
   // Only demo mode has a sample patient to point to.
   const demo = useConfig().config?.demoMode ?? false;
+  // Names, alerts and what the calls said are shown in the app's language, never in two at once.
+  const { lang, pack, shown, labelOf, nameOf } = useLanguage();
 
   useEffect(() => {
     let alive = true;
@@ -183,7 +184,11 @@ export function Family() {
     );
 
   const { patient, plan, clock } = view;
-  const pack = getPack(patient.language);
+  const name = labelOf(patient.label);
+  /** A sentence the server wrote in the patient's language, in the app's. */
+  const inWords = (text: string, gloss?: string) => shown(text, gloss, patient.label);
+  // The calls are in the patient's language. In English, this page shows what they said in English.
+  const translated = lang === "en" && getPack(patient.language).code !== "en";
 
   return (
     <Shell>
@@ -191,13 +196,13 @@ export function Family() {
       <section className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0">
           <p className="text-[0.86rem] font-[680] tracking-[0.08em] text-teal uppercase">The family's view</p>
-          <h1 className="native mt-2 text-[clamp(2.1rem,1.5rem+2.8vw,3.2rem)] leading-[1.15] font-[760] break-words">{patient.label}</h1>
+          <h1 className="native mt-2 text-[clamp(2.1rem,1.5rem+2.8vw,3.2rem)] leading-[1.15] font-[760] break-words">{name}</h1>
           <div className="mt-3 flex flex-wrap gap-1.5 text-[0.86rem] font-[600]">
             <Fact>
               <Icon name="phone" size={15} /> <span className="tabular-nums">{spaced(patient.phone)}</span>
             </Fact>
             <Fact>
-              Calls in <span className="native">{pack.nativeName}</span>
+              Calls in <span className="native">{nameOf(patient.language)}</span>
             </Fact>
             <Fact>{patient.callTo === "helper" ? "Calls go to the person who gives the medicine" : "Calls go to the patient"}</Fact>
             {plan ? (
@@ -226,12 +231,12 @@ export function Family() {
         </div>
       ) : (
         <>
-          <Alerts alerts={view.alerts} clock={clock} label={patient.label} />
+          <Alerts alerts={view.alerts} clock={clock} label={name} inWords={inWords} />
           <Today medicines={plan.medicines} doses={view.today.doses} date={view.today.date} clock={clock} pack={pack} />
 
           <div className="mt-8 grid gap-8 lg:grid-cols-2 lg:items-start">
             <Supply view={view} pack={pack} />
-            <Calls calls={view.calls} clock={clock} answers={patient.callTo === "helper" ? "Helper" : patient.label} />
+            <Calls calls={view.calls} clock={clock} answers={patient.callTo === "helper" ? "Helper" : name} inWords={inWords} spokenIn={translated ? getPack(patient.language).nativeName : null} />
           </div>
 
           <section className="mt-9 flex flex-wrap gap-2.5">
@@ -253,7 +258,7 @@ export function Family() {
 
 /* ---------- alerts ---------- */
 
-function Alerts({ alerts, clock, label }: { alerts: Alert[]; clock: ClockView; label: string }) {
+function Alerts({ alerts, clock, label, inWords }: { alerts: Alert[]; clock: ClockView; label: string; inWords: (text: string, gloss?: string) => string }) {
   const [all, setAll] = useState(false);
   const shown = all ? alerts : alerts.slice(0, 4);
   return (
@@ -275,8 +280,7 @@ function Alerts({ alerts, clock, label }: { alerts: Alert[]; clock: ClockView; l
                     <span>{kind.title}</span>
                     <span className="font-[560] tracking-normal normal-case opacity-80">{when(alert.createdAt, clock)}</span>
                   </p>
-                  <p className="native mt-1 text-[1.08rem] font-[640] break-words text-ink">{alert.message}</p>
-                  {alert.gloss && alert.gloss !== alert.message ? <p className="mt-0.5 text-[0.9rem] break-words text-ink/70">{alert.gloss}</p> : null}
+                  <p className="native mt-1 text-[1.08rem] font-[640] break-words text-ink">{inWords(alert.message, alert.gloss)}</p>
                 </div>
               </li>
             );
@@ -320,20 +324,16 @@ function Today({ medicines, doses, date, clock, pack }: { medicines: Medicine[];
           {medicines.map((medicine, i) => {
             const first = SLOTS.find((slot) => medicine.doses[slot] > 0);
             const name = pack.cue(medicine.cue, "name", first);
-            const english = pack.code === "en" ? name : en.cue(medicine.cue, "name", first);
             return (
               <li key={medicine.id} className={`${columns} items-center px-4 py-3.5 sm:px-5 ${i ? "border-t border-line" : ""}`}>
                 <div className="col-span-3 flex min-w-0 items-center gap-3 max-sm:mb-2.5 sm:col-span-1">
                   <span className="shrink-0 rounded-xl bg-paper p-1">
                     <CueMark cue={medicine.cue} slot={first} size={42} />
                   </span>
-                  <span className="min-w-0">
-                    <span className="native block text-[1.02rem] leading-snug font-[660] break-words">{name}</span>
-                    {english !== name ? <span className="block text-[0.82rem] break-words text-muted">{english}</span> : null}
-                  </span>
+                  <span className="native min-w-0 text-[1.02rem] leading-snug font-[660] break-words first-letter:uppercase">{name}</span>
                 </div>
                 {SLOTS.map((slot) => (
-                  <DoseCell key={slot} amount={medicine.doses[slot]} dose={doseAt(slot)} label={`${english}, ${slotLabel(slot).toLowerCase()}`} />
+                  <DoseCell key={slot} amount={medicine.doses[slot]} dose={doseAt(slot)} label={`${name}, ${slotLabel(slot).toLowerCase()}`} />
                 ))}
               </li>
             );
@@ -386,7 +386,7 @@ function Supply({ view, pack }: { view: PatientView; pack: Pack }) {
                 <CueMark cue={medicine.cue} slot={first} size={40} />
               </span>
               <p className="min-w-0 flex-1 text-[0.92rem] leading-snug text-muted">
-                <span className="native block font-[660] break-words text-ink">{pack.cue(medicine.cue, "name", first)}</span>
+                <span className="native block font-[660] break-words text-ink first-letter:uppercase">{pack.cue(medicine.cue, "name", first)}</span>
                 If every dose was taken, about <span className="font-[720] text-ink tabular-nums">{qty(count)}</span> {count === 1 ? "tablet" : "tablets"} should be left today.
               </p>
             </li>
@@ -400,10 +400,28 @@ function Supply({ view, pack }: { view: PatientView; pack: Pack }) {
 
 /* ---------- calls ---------- */
 
-function Calls({ calls, clock, answers }: { calls: CallRecord[]; clock: ClockView; answers: string }) {
+function Calls({
+  calls,
+  clock,
+  answers,
+  inWords,
+  spokenIn,
+}: {
+  calls: CallRecord[];
+  clock: ClockView;
+  answers: string;
+  inWords: (text: string, gloss?: string) => string;
+  /** The language of the calls, when this page shows them in another. */
+  spokenIn: string | null;
+}) {
   return (
     <section>
       <Heading>Calls</Heading>
+      {spokenIn && calls.length ? (
+        <p className="mt-1 text-[0.86rem] text-muted">
+          The calls are spoken in <span className="native">{spokenIn}</span>. What the call says is shown here in English; an answer is shown as it was heard.
+        </p>
+      ) : null}
       {!calls.length ? (
         <p className="mt-3 rounded-card border border-dashed border-ink/20 px-5 py-4 text-[0.94rem] text-muted">No calls yet today. Each call appears here with what was said.</p>
       ) : (
@@ -430,8 +448,7 @@ function Calls({ calls, clock, answers }: { calls: CallRecord[]; clock: ClockVie
                             {turn.who === "patient" ? <span className="native tracking-normal normal-case">{answers}</span> : "The call"}
                             {turn.kind ? <span className="ml-2 font-[600] tracking-normal text-teal-deep normal-case">{SORTED[turn.kind]}</span> : null}
                           </p>
-                          <p className="native text-[0.98rem] font-[600] break-words">{turn.text}</p>
-                          {turn.gloss && turn.gloss !== turn.text ? <p className="text-[0.84rem] break-words text-muted">{turn.gloss}</p> : null}
+                          <p className="native text-[0.98rem] font-[600] break-words">{turn.who === "patient" ? turn.text : inWords(turn.text, turn.gloss)}</p>
                         </li>
                       ))}
                     </ol>
