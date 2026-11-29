@@ -207,7 +207,7 @@ export function Family() {
 
           <div className="mt-8 grid gap-8 lg:grid-cols-2 lg:items-start">
             <Supply view={view} pack={pack} />
-            <Calls calls={view.calls} clock={clock} answers={patient.callTo === "helper" ? w.helper : name} inWords={inWords} spokenIn={translated ? getPack(patient.language).nativeName : null} />
+            <Calls calls={view.calls} clock={clock} answers={patient.callTo === "helper" ? w.helper : name} inWords={inWords} spokenIn={translated ? nameOf(patient.language) : null} />
           </div>
 
           <section className="mt-9 flex flex-wrap gap-2.5">
@@ -393,7 +393,7 @@ function Calls({
     <section>
       <Heading>{w.calls}</Heading>
       {spokenIn && calls.length ? (
-        <p className="mt-1 text-[0.86rem] text-muted">{w.spokenIn(<span className="native">{spokenIn}</span>)}</p>
+        <p className="mt-1 text-[0.86rem] text-muted">{w.spokenIn(spokenIn)}</p>
       ) : null}
       {!calls.length ? (
         <p className="mt-3 rounded-card border border-dashed border-ink/20 px-5 py-4 text-[0.94rem] text-muted">{w.noCalls}</p>

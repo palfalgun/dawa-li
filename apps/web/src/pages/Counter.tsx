@@ -176,7 +176,11 @@ function sampleFor(s: CounterState, pack: Pack): { answer: CounterAnswer; shown:
       const free = <K extends string>(kind: "colour" | "purpose", all: readonly K[]) => all.find((value) => !clashes({ kind, value }, s.medicines)) ?? all[0];
       if (s.draft?.kind === "colour") return said(pack.hear.colours[free("colour", COLOURS)][0]);
       if (s.draft?.kind === "purpose") return said(pack.hear.purposes[free("purpose", PURPOSES)][0]);
-      if (s.draft?.kind === "look") return said(SAMPLE_LOOKS[pack.code][n % SAMPLE_LOOKS[pack.code].length]);
+      // a look is said on the call as given, so the sample is in the language of the calls
+      if (s.draft?.kind === "look") {
+        const looks = SAMPLE_LOOKS[s.language ?? pack.code];
+        return said(looks[n % looks.length]);
+      }
       return said(pack.chips.done);
     }
     case "more":

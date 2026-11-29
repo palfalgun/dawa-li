@@ -775,7 +775,7 @@ function PatientPhone({ id }: { id: string }) {
           ) : (
             <>
               <h2 className="text-[0.8rem] font-[680] tracking-[0.08em] text-muted uppercase">{w.whatSays}</h2>
-              {translated ? <p className="mt-1 text-[0.86rem] text-muted">{w.shownInEnglish(<span className="native">{pack.nativeName}</span>)}</p> : null}
+              {translated ? <p className="mt-1 text-[0.86rem] text-muted">{w.shownInEnglish(nameOf(pack.code))}</p> : null}
             </>
           )}
           <div className="mt-3 grid grid-cols-1 gap-3">
