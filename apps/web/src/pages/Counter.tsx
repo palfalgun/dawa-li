@@ -33,7 +33,8 @@ import {
   type Slot,
 } from "@dawa/core";
 import { ApiError, api } from "../api";
-import { Button, Chip, CueMark, Icon, LanguageSwitch, MedicineCard, MicButton, PATIENT_LABELS, Said, Shell, rememberPatient, slotLabel, useConfig, useDialog, useLanguage } from "../components/ui";
+import { Button, Chip, CueMark, Icon, MedicineCard, MicButton, PATIENT_LABELS, Said, Shell, rememberPatient, useConfig, useDialog, useLanguage } from "../components/ui";
+import { problemText, type Words } from "../words";
 import { engines, listen, speak, stopSpeaking } from "../voice/speech";
 
 /*
@@ -106,38 +107,31 @@ function wordsAdded(before: string, after: string): number {
   return after.slice(start, after.length - end).trim().split(/\s+/).filter(Boolean).length;
 }
 
-const PHASES = ["Patient", "Medicines", "Check and save"];
 const phaseOf = (step: CounterStep) =>
   step === "final" || step === "confirmed" || step === "saved" ? 2 : step === "medicine" || step === "time" || step === "mark" || step === "readBack" || step === "more" ? 1 : 0;
 
-function titleOf(s: CounterState): string {
+function titleOf(s: CounterState, t: Words): string {
+  const title = t.counter.titles;
+  const n = s.medicines.length + 1;
   switch (s.step) {
     case "phone":
-      return "The patient's mobile number";
     case "phoneConfirm":
-      return "Is this the right number?";
     case "label":
-      return "The patient";
     case "language":
-      return "The language of the calls";
     case "pehchaan":
-      return "How medicines are recognised";
-    case "medicine":
-      return `Medicine ${s.medicines.length + 1} of up to ${MAX_MEDICINES}`;
-    case "time":
-      return `Medicine ${s.medicines.length + 1}: when is it taken?`;
-    case "mark":
-      return s.draft?.kind === "look" || s.draft?.kind === "purpose" ? `Medicine ${s.medicines.length + 1}: describe it` : `Medicine ${s.medicines.length + 1}: mark the strip`;
-    case "readBack":
-      return `Medicine ${s.medicines.length + 1}: is this right?`;
     case "more":
-      return "Another medicine?";
     case "final":
-      return "The whole plan, read back";
     case "confirmed":
-      return "Saving the plan";
     case "saved":
-      return "Saved";
+      return title[s.step];
+    case "medicine":
+      return title.medicine(n, MAX_MEDICINES);
+    case "time":
+      return title.time(n);
+    case "mark":
+      return s.draft?.kind === "look" || s.draft?.kind === "purpose" ? title.describe(n) : title.mark(n);
+    case "readBack":
+      return title.readBack(n);
   }
 }
 
@@ -188,7 +182,8 @@ type Saving = { status: "idle" | "saving" } | { status: "failed"; message: strin
 
 export function Counter() {
   /** The language the page speaks to the family and the medicine giver: the app's. Not the patient's. */
-  const { lang, pack, nameOf } = useLanguage();
+  const { lang, pack, nameOf, labelOf, t } = useLanguage();
+  const w = t.counter;
   const [conv, setConv] = useState<CounterState | null>(null);
   const [mic, setMic] = useState<"idle" | "speaking" | "listening" | "busy">("idle");
   const [noMic, setNoMic] = useState(false);
@@ -327,17 +322,17 @@ export function Counter() {
       // The PIN this tab remembers is missing or no longer right. Ask for it, then save: nothing recorded is lost.
       if (err instanceof ApiError && err.code === "pin_required") {
         const pin = await dialog.ask({
-          title: "Enter the pharmacy PIN",
-          body: "The plan is ready to save, and nothing you recorded is lost. The PIN is with the pharmacy's staff.",
-          label: "Pharmacy PIN",
-          confirm: "Save the plan",
+          title: w.pinTitle,
+          body: w.pinAskBody,
+          label: w.pin,
+          confirm: w.savePlan,
           secret: true,
           numeric: true,
           check: unlock,
         });
         if (pin !== null) return void savePlan(state);
       }
-      const message = err instanceof ApiError ? err.message : "The server could not be reached. Check the connection and try again.";
+      const message = err instanceof ApiError ? problemText(t, err, t.offline) : t.offline;
       setSaving({ status: "failed", message });
     }
   }
@@ -349,7 +344,7 @@ export function Counter() {
       setUnlocked(true);
       return null;
     } catch (err) {
-      return err instanceof ApiError ? err.message : "The server could not be reached. Check the connection and try again.";
+      return err instanceof ApiError ? problemText(t, err, t.offline) : t.offline;
     }
   }
 
@@ -394,7 +389,7 @@ export function Counter() {
     stopLanding();
     setMic("idle");
     if (begun) {
-      const sure = await dialog.confirm({ title: "Start again?", body: "What has been recorded so far will be cleared.", confirm: "Start again", danger: true });
+      const sure = await dialog.confirm({ title: w.startAgainTitle, body: w.startAgainBody, confirm: w.startAgain, danger: true });
       // Carrying on: the question is said again, and the page listens as before.
       if (!sure) return apply(counterRepeat);
     }
@@ -472,8 +467,8 @@ export function Counter() {
     <Shell>
       <div ref={top} className="scroll-mt-4 sm:scroll-mt-20">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <ol className="flex items-center gap-1.5 text-[0.84rem] font-[640]" aria-label="Progress">
-            {PHASES.map((name, i) => {
+          <ol className="flex items-center gap-1.5 text-[0.84rem] font-[640]" aria-label={w.progress}>
+            {w.phases.map((name, i) => {
               const at = phaseOf(conv.step);
               return (
                 <li
@@ -489,7 +484,7 @@ export function Counter() {
           </ol>
           {conv.step !== "saved" ? (
             <button type="button" onClick={() => void startAgain()} disabled={busy} className="rounded-full px-3 py-2 text-[0.86rem] font-[620] text-muted hover:bg-ink/6 hover:text-ink disabled:opacity-45">
-              Start again
+              {w.startAgain}
             </button>
           ) : null}
         </div>
@@ -497,7 +492,7 @@ export function Counter() {
         <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start">
           {/* ---------- the conversation ---------- */}
           <section className="min-w-0" aria-live="polite">
-            <p className="text-[0.8rem] font-[680] tracking-[0.07em] text-teal uppercase">{titleOf(conv)}</p>
+            <p className="text-[0.8rem] font-[680] tracking-[0.07em] text-teal uppercase">{titleOf(conv, t)}</p>
 
             <div key={conv.turn} className="mt-2.5 grid gap-2.5">
               {conv.lead.map((line, i) => (
@@ -510,8 +505,8 @@ export function Counter() {
 
               {conv.step === "label" ? (
                 <div className="animate-rise rounded-card border border-line bg-white px-5 py-4">
-                  <p className="text-[clamp(1.3rem,1.05rem+1.1vw,1.75rem)] leading-snug font-[640]">What does the family call the patient?</p>
-                  <p className="mt-1.5 text-[0.9rem] text-muted">The family is told about "Papa" or "Maa", not about a number.</p>
+                  <p className="text-[clamp(1.3rem,1.05rem+1.1vw,1.75rem)] leading-snug font-[640]">{w.labelQuestion}</p>
+                  <p className="mt-1.5 text-[0.9rem] text-muted">{w.labelHint}</p>
                 </div>
               ) : conv.step === "final" ? (
                 <>
@@ -535,7 +530,7 @@ export function Counter() {
 
             {given ? (
               <p className="mt-2.5 text-[0.88rem] break-words text-muted">
-                {given.how}: <span className="native font-[600] text-ink/80">“{given.text}”</span>
+                {w.how[given.how]}: <span className="native font-[600] text-ink/80">“{given.text}”</span>
               </p>
             ) : null}
 
@@ -547,25 +542,23 @@ export function Counter() {
                     state={mic}
                     onClick={onMic}
                     disabled={busy || engines().listen === "none" || (reading && mic === "speaking")}
-                    label={mic === "speaking" ? (reading ? "Reading the plan back…" : "Speaking… tap to answer now") : mic === "busy" ? "Reading what you said…" : undefined}
+                    label={mic === "speaking" ? (reading ? w.readingBack : w.speakingTap) : mic === "busy" ? w.readingYou : undefined}
                     meter={engines().listen === "sarvam" ? meter : undefined}
                   />
                 ) : null}
                 {!busy ? (
                   <button type="button" onClick={() => apply(counterRepeat)} className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[0.9rem] font-[620] text-muted hover:bg-ink/6 hover:text-ink">
-                    <Icon name="refresh" size={16} /> Hear it again
+                    <Icon name="refresh" size={16} /> {w.hearAgain}
                   </button>
                 ) : null}
                 {noMic && conv.step !== "saved" ? (
                   <p role="status" className="flex basis-full items-center gap-2 text-[0.92rem] font-[600] text-amber">
-                    <Icon name="alert" size={17} className="shrink-0" /> No microphone. Tap or type your answer.
+                    <Icon name="alert" size={17} className="shrink-0" /> {w.noMic}
                   </p>
                 ) : unheard && mic === "idle" && canAnswer ? (
                   <p role="status" className="flex basis-full items-center gap-2 text-[0.92rem] font-[600] text-amber">
                     <Icon name="alert" size={17} className="shrink-0" />{" "}
-                    {unheard === "unread"
-                      ? "That could not be read: the speech service did not answer. Check the internet connection, then tap the microphone and say it again, or type it."
-                      : "Nothing was heard. Tap the microphone and say it again, or type it."}
+                    {unheard === "unread" ? w.unread : w.silence}
                   </p>
                 ) : null}
               </div>
@@ -575,7 +568,7 @@ export function Counter() {
             <div className="mt-4 grid grid-cols-1 gap-3">
               {conv.step === "phone" && conv.phonePart ? <NumberSoFar digits={conv.phonePart} onClear={() => tapSaid(pack.chips.reject)} /> : null}
               {conv.step === "phone" ? (
-                <Hint>Say all ten digits, in one go or in two halves, or type them. The page keeps what it has heard, and reads the whole number back before anything else happens.</Hint>
+                <Hint>{w.phoneHint}</Hint>
               ) : null}
 
               {conv.step === "phoneConfirm" ? <p className="rounded-card border border-line bg-white px-5 py-4 text-center text-[clamp(1.7rem,1.2rem+2.4vw,2.4rem)] font-[720] tracking-[0.04em] tabular-nums">{spaced(conv.phone)}</p> : null}
@@ -612,23 +605,24 @@ export function Counter() {
                       <button
                         key={option.kind}
                         type="button"
-                        onClick={() => tap({ pehchaan: option.kind }, option.title)}
+                        onClick={() => tap({ pehchaan: option.kind }, w.cues[option.kind].title)}
                         className="flex items-center gap-3 rounded-2xl border border-ink/15 bg-white p-3 text-left transition-colors hover:border-teal"
                       >
                         <span className="shrink-0 rounded-xl bg-paper p-1">
                           <CueMark cue={EXAMPLE_CUE[option.kind]} slot="morning" size={46} />
                         </span>
                         <span className="min-w-0">
-                          <span className="block text-[1rem] leading-tight font-[660]">{option.title}</span>
-                          <span className="mt-0.5 block text-[0.83rem] leading-snug text-muted">{option.hint}</span>
+                          <span className="block text-[1rem] leading-tight font-[660]">{w.cues[option.kind].title}</span>
+                          <span className="mt-0.5 block text-[0.83rem] leading-snug text-muted">{w.cues[option.kind].hint}</span>
                         </span>
                       </button>
                     ))}
                   </div>
-                  <Chip active={conv.callTo === "helper"} onClick={() => tap({ helper: conv.callTo !== "helper" }, "Someone else gives the medicine")} className="justify-self-start">
-                    <Icon name="family" size={17} /> Someone else gives the medicine
+                  <Chip active={conv.callTo === "helper"} onClick={() => tap({ helper: conv.callTo !== "helper" }, w.someoneElse)} className="justify-self-start">
+                    <Icon name="family" size={17} /> {w.someoneElse}
                   </Chip>
-                  {conv.callTo === "helper" ? <Hint>The calls will go to that person: "Give {conv.label?.en ?? "Papa"} the morning medicine." Now choose how they tell the medicines apart.</Hint> : null}
+                  {/* the pack's own sentence, as the call to that person begins */}
+                  {conv.callTo === "helper" ? <Hint>{w.helperHint(pack.call.helperLead(conv.label?.[lang] ?? labelOf(PATIENT_LABELS[0][lang]), "morning"))}</Hint> : null}
                 </>
               ) : null}
 
@@ -636,10 +630,9 @@ export function Counter() {
                 <div role="status" className="flex gap-3 rounded-2xl border border-amber/25 bg-amber-soft px-4 py-3">
                   <Icon name="alert" size={19} className="mt-0.5 shrink-0 text-amber" />
                   <p className="text-[0.92rem] leading-relaxed text-ink/85">
-                    <span className="font-[680] text-amber">{conv.about ? "One medicine was left out:" : "That medicine was left out."}</span>{" "}
+                    <span className="font-[680] text-amber">{conv.about ? w.oneLeftOut : w.thatLeftOut}</span>{" "}
                     {conv.about ? <span className="native">“{conv.about}”. </span> : null}
-                    It sounds like one that is not taken every day: weekly, on alternate days, on certain days, or only when needed. The calls can only remind about medicines taken every day. Explain it to
-                    the family in the usual way{conv.step === "medicine" ? ", then say the next daily medicine" : ""}.
+                    {w.notDaily(conv.step === "medicine")}
                   </p>
                 </div>
               ) : null}
@@ -648,19 +641,18 @@ export function Counter() {
                 <div role="status" className="flex gap-3 rounded-2xl border border-amber/25 bg-amber-soft px-4 py-3">
                   <Icon name="alert" size={19} className="mt-0.5 shrink-0 text-amber" />
                   <p className="text-[0.92rem] leading-relaxed text-ink/85">
-                    <span className="font-[680] text-amber">This one was not understood:</span> <span className="native">“{conv.about}”.</span> Say that medicine again on its own, or say{" "}
-                    <span className="native">“{pack.chips.noMore}”</span> to leave it out.
+                    <span className="font-[680] text-amber">{w.notUnderstood}</span> <span className="native">“{conv.about}”.</span> {w.sayAgain(<span className="native">“{pack.chips.noMore}”</span>)}
                   </p>
                 </div>
               ) : null}
 
-              {conv.problem === "too_many" ? <Hint>A plan holds up to {MAX_MEDICINES} medicines. The ones dictated after that were not taken.</Hint> : null}
+              {conv.problem === "too_many" ? <Hint>{w.tooMany(MAX_MEDICINES)}</Hint> : null}
 
               {conv.queue.length ? <Waiting now={conv.draft?.heard} queue={conv.queue} /> : null}
 
               {conv.step === "medicine" ? (
                 <div className="rounded-2xl border border-line bg-white px-4 py-3">
-                  <p className="text-[0.88rem] text-muted">The medicine giver says when and how much, the way they always do. Shorthand works too:</p>
+                  <p className="text-[0.88rem] text-muted">{w.medicineHelp}</p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {ALSO_UNDERSTOOD[lang].map((text) => (
                       <button key={text} type="button" onClick={() => tapSaid(text)} className="native rounded-full bg-paper px-3 py-1.5 text-[0.9rem] font-[600] hover:bg-teal-soft hover:text-teal-deep">
@@ -669,8 +661,7 @@ export function Counter() {
                     ))}
                   </div>
                   <p className="mt-3 border-t border-line pt-2.5 text-[0.86rem] leading-relaxed text-muted">
-                    <span className="font-[650] text-ink/80">Dictating with Wispr Flow or a voice keyboard?</span> Put the cursor in the box below and say all the medicines in one go. Say{" "}
-                    <span className="native font-[600] text-ink/80">{lang === "en" ? "“next medicine”" : "“agli dawa”"}</span> between two medicines. Each one is still marked and read back on its own.
+                    <span className="font-[650] text-ink/80">{w.dictatingLead}</span> {w.dictating(<span className="native font-[600] text-ink/80">{w.nextMedicine}</span>)}
                   </p>
                 </div>
               ) : null}
@@ -698,13 +689,13 @@ export function Counter() {
                   med={main.medicine}
                   pack={pack}
                   index={conv.medicines.length}
-                  footer={conv.draft?.parsed.days === null ? <p className="mt-3 border-t border-line pt-2.5 text-[0.84rem] text-muted">The number of days was not said, so this is {DEFAULT_DAYS} days.</p> : undefined}
+                  footer={conv.draft?.parsed.days === null ? <p className="mt-3 border-t border-line pt-2.5 text-[0.84rem] text-muted">{w.daysNotSaid(DEFAULT_DAYS)}</p> : undefined}
                 />
               ) : null}
 
-              {conv.step === "more" && conv.medicines.length >= MAX_MEDICINES ? <Hint>A plan holds up to {MAX_MEDICINES} medicines.</Hint> : null}
+              {conv.step === "more" && conv.medicines.length >= MAX_MEDICINES ? <Hint>{w.atMost(MAX_MEDICINES)}</Hint> : null}
 
-              {reading ? <Hint>Listen to the whole plan first. It can be confirmed when the reading ends.</Hint> : null}
+              {reading ? <Hint>{w.listenFirst}</Hint> : null}
             </div>
 
             {/* ---------- answering by a tap, or by typing ---------- */}
@@ -727,7 +718,7 @@ export function Counter() {
                 {sample ? (
                   <Chip onClick={() => submit(sample.answer, { text: sample.shown, how: "Sample" })} className="max-w-full border-dashed text-ink/80">
                     <Icon name="play" size={15} className="shrink-0" />
-                    <span className="shrink-0 font-[560] text-muted">Try a sample</span>
+                    <span className="shrink-0 font-[560] text-muted">{w.trySample}</span>
                     <span className="native min-w-0 truncate">{sample.shown}</span>
                   </Chip>
                 ) : null}
@@ -736,7 +727,7 @@ export function Counter() {
               {canAnswer || reading ? (
                 <form onSubmit={onTyped} className="flex min-w-0 items-end gap-2">
                   <label className="sr-only" htmlFor="typed-answer">
-                    Type or dictate your answer
+                    {w.typeLabel}
                   </label>
                   {/* A plain text box of several lines: a dictation tool types into it, and a whole prescription fits. */}
                   <textarea
@@ -757,12 +748,12 @@ export function Counter() {
                     }}
                     // No number keypad for the phone number: a dictation tool hides in number boxes, and the number is meant to be said.
                     autoComplete="off"
-                    placeholder={conv.step === "phone" ? "Or type the number" : conv.step === "medicine" ? "Or type or dictate what was said" : "Or type your answer"}
+                    placeholder={conv.step === "phone" ? w.typeNumber : conv.step === "medicine" ? w.typeMedicine : w.typeAnswer}
                     className="native min-h-12 min-w-0 flex-1 resize-none rounded-3xl border border-ink/20 bg-white px-5 py-3 text-[1rem] leading-snug placeholder:text-muted/70"
                   />
                   <Button type="submit" look="dark" disabled={!typed.trim()} className="shrink-0 px-4">
                     <Icon name="send" size={18} />
-                    <span className="sr-only">Send</span>
+                    <span className="sr-only">{t.send}</span>
                   </Button>
                 </form>
               ) : null}
@@ -770,10 +761,10 @@ export function Counter() {
               {landing ? (
                 <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.9rem] text-muted">
                   <span className="inline-flex items-center gap-2 font-[620] text-teal-deep">
-                    <span className="size-2 animate-pulse rounded-full bg-teal" /> Got it. Reading it back in a moment…
+                    <span className="size-2 animate-pulse rounded-full bg-teal" /> {w.landing}
                   </span>
                   <button type="button" onClick={stopLanding} className="font-[620] text-ink underline decoration-ink/25 underline-offset-4">
-                    Wait, let me change it
+                    {w.changeIt}
                   </button>
                 </p>
               ) : null}
@@ -781,10 +772,10 @@ export function Counter() {
               {conv.step === "final" ? (
                 <button
                   type="button"
-                  onClick={() => tap({ familyChecked: true }, "I checked it against the prescription")}
+                  onClick={() => tap({ familyChecked: true }, w.familyCheckedShort)}
                   className="justify-self-start rounded-2xl px-1 py-1 text-left text-[0.92rem] font-[600] text-muted underline decoration-ink/25 underline-offset-4 hover:text-ink"
                 >
-                  The pharmacy is busy. I checked it against the prescription.
+                  {w.familyChecked}
                 </button>
               ) : null}
             </fieldset>
@@ -794,13 +785,13 @@ export function Counter() {
 
           {/* ---------- the plan so far ---------- */}
           <aside className="min-w-0 lg:sticky lg:top-24">
-            <h2 className="text-[1.02rem] font-[700]">{conv.step === "saved" ? "The saved plan" : "Plan so far"}</h2>
+            <h2 className="text-[1.02rem] font-[700]">{conv.step === "saved" ? w.savedPlan : w.planSoFar}</h2>
             <dl className="mt-3 grid gap-x-4 gap-y-1.5 rounded-card border border-line bg-white px-5 py-4 text-[0.93rem] [grid-template-columns:auto_minmax(0,1fr)]">
-              <Row name="Number" value={conv.phone ? <span className="tabular-nums">{spaced(conv.phone)}</span> : null} />
-              <Row name="Patient" value={conv.label ? <span className="native">{conv.label[lang]}</span> : null} />
-              <Row name="Calls in" value={conv.language ? <span className="native">{nameOf(conv.language)}</span> : null} />
-              <Row name="Calls go to" value={conv.pehchaan || conv.callTo === "helper" ? (conv.callTo === "helper" ? "The person who gives the medicine" : "The patient") : null} />
-              <Row name="Recognised by" value={conv.pehchaan ? CUE_OPTIONS.find((o) => o.kind === conv.pehchaan)?.title : null} />
+              <Row name={w.rows.number} value={conv.phone ? <span className="tabular-nums">{spaced(conv.phone)}</span> : null} />
+              <Row name={w.rows.patient} value={conv.label ? <span className="native">{conv.label[lang]}</span> : null} />
+              <Row name={w.rows.callsIn} value={conv.language ? <span className="native">{nameOf(conv.language)}</span> : null} />
+              <Row name={w.rows.callsTo} value={conv.pehchaan || conv.callTo === "helper" ? (conv.callTo === "helper" ? w.toHelper : w.toPatient) : null} />
+              <Row name={w.rows.recognised} value={conv.pehchaan ? w.cues[conv.pehchaan].title : null} />
             </dl>
             <div className="mt-3 grid gap-2.5">
               {conv.medicines.map((medicine, i) => (
@@ -812,12 +803,10 @@ export function Counter() {
                   onRemove={conv.step === "confirmed" || conv.step === "saved" ? undefined : () => apply((s) => counterRemove(s, i))}
                 />
               ))}
-              {!conv.medicines.length ? <p className="rounded-card border border-dashed border-ink/20 px-5 py-5 text-[0.92rem] text-muted">No medicines yet. Each one is added here after its own read-back is confirmed.</p> : null}
+              {!conv.medicines.length ? <p className="rounded-card border border-dashed border-ink/20 px-5 py-5 text-[0.92rem] text-muted">{w.noMedicines}</p> : null}
             </div>
             <p className="mt-3 text-[0.84rem] text-muted">
-              {conv.step === "saved"
-                ? `Read back and confirmed by ${conv.confirmedBy === "family" ? "the family, against the prescription" : "the medicine giver"}.`
-                : "Nothing is saved until the whole plan has been read back and confirmed."}
+              {conv.step === "saved" ? w.confirmedBy(conv.confirmedBy === "family") : w.nothingSaved}
             </p>
           </aside>
         </div>
@@ -831,6 +820,8 @@ export function Counter() {
 
 function StartScreen({ onStart, needsPin, onUnlock }: { onStart: () => void; needsPin: boolean; onUnlock: (pin: string) => Promise<string | null> }) {
   const canListen = engines().listen !== "none";
+  const { lang, nameOf, t } = useLanguage();
+  const w = t.counter;
   const [pin, setPin] = useState("");
   const [wrong, setWrong] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
@@ -849,46 +840,42 @@ function StartScreen({ onStart, needsPin, onUnlock }: { onStart: () => void; nee
         in a grid's column the PIN box would not shrink to a narrow screen.
       */}
       <section className="max-w-[42rem] lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1fr)_26rem] lg:grid-rows-[auto_auto_1fr] lg:gap-x-12 xl:grid-cols-[minmax(0,1fr)_30rem]">
-        <p className="text-[0.86rem] font-[680] tracking-[0.08em] text-teal uppercase lg:col-span-2">Once a month · at the pharmacy</p>
+        <p className="text-[0.86rem] font-[680] tracking-[0.08em] text-teal uppercase lg:col-span-2">{w.eyebrow}</p>
         <div>
-          <h1 className="mt-3 text-[clamp(2rem,1.4rem+2.8vw,3.2rem)] leading-[1.05] font-[780] tracking-[-0.03em]">Record the plan by voice</h1>
-          <p className="mt-4 text-[clamp(1.05rem,1rem+0.3vw,1.2rem)] leading-relaxed text-muted">
-            Hold this phone at the pharmacy. The medicine giver explains each medicine aloud, as they already do. The page reads everything back, and saves only after "sahi hai".
-          </p>
+          <h1 className="mt-3 text-[clamp(2rem,1.4rem+2.8vw,3.2rem)] leading-[1.05] font-[780] tracking-[-0.03em]">{w.title}</h1>
+          <p className="mt-4 text-[clamp(1.05rem,1rem+0.3vw,1.2rem)] leading-relaxed text-muted">{w.lead}</p>
         </div>
 
         {/* Beside the heading it starts where the heading starts: the same space above. */}
         <ol className="mt-7 grid content-start gap-2.5 lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:mt-3 lg:self-start">
-          {[
-            ["The patient", "Their mobile number, their language, and how they tell medicines apart."],
-            ["Each medicine", "The medicine giver says when and how much. You mark the strip. It is read back."],
-            ["The whole plan", "Read back once more. It is saved only when the medicine giver says it is right."],
-          ].map(([title, body], i) => (
-            <li key={title} className="flex gap-3.5 rounded-card border border-line bg-white px-5 py-4">
+          {w.parts.map(([title, body], i) => (
+            <li key={i} className="flex gap-3.5 rounded-card border border-line bg-white px-5 py-4">
               <span className="grid size-8 shrink-0 place-items-center rounded-full bg-teal-soft text-[0.95rem] font-[740] text-teal-deep">{i + 1}</span>
               <p className="text-[0.98rem] leading-relaxed text-muted">
-                <span className="font-[680] text-ink">{title}.</span> {body}
+                <span className="font-[680] text-ink">
+                  {title}
+                  {lang === "hi" ? "।" : "."}
+                </span>{" "}
+                {body}
               </p>
             </li>
           ))}
         </ol>
 
         <div>
-          {/* The language decides what the page says and what it can understand, so it is asked here too, before Start. */}
-          <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <span className="text-[0.98rem] font-[620]">This page speaks and listens in</span>
-            <LanguageSwitch />
-          </div>
-          <p className="mt-1.5 text-[0.88rem] leading-relaxed text-muted">
-            The medicine giver should speak this language. It is the language of the whole app: the same switch is at the top right. The patient's own language, for the calls, is asked later.
-          </p>
+          {/*
+            The language decides what the page says and what it can understand, so it is named here, before
+            Start. It is changed with the one switch, at the top right of every page.
+          */}
+          <p className="mt-7 text-[0.98rem] font-[620]">{w.speaksIn(<span className="native font-[720] text-teal-deep">{nameOf(lang)}</span>)}</p>
+          <p className="mt-1.5 text-[0.88rem] leading-relaxed text-muted">{w.speaksInNote}</p>
 
           {needsPin ? (
             <form onSubmit={tryPin} className="mt-7 max-w-[26rem] rounded-card border border-line bg-white px-5 py-4">
               <label htmlFor="counter-pin" className="block text-[1rem] font-[680]">
-                Pharmacy PIN
+                {w.pin}
               </label>
-              <p className="mt-1 text-[0.9rem] leading-relaxed text-muted">This pharmacy page is in real use: a saved plan makes the patient's phone ring every day. The PIN is with the pharmacy's staff.</p>
+              <p className="mt-1 text-[0.9rem] leading-relaxed text-muted">{w.pinBody}</p>
               <div className="mt-3 flex gap-2">
                 <input
                   id="counter-pin"
@@ -903,7 +890,7 @@ function StartScreen({ onStart, needsPin, onUnlock }: { onStart: () => void; nee
                   className="min-h-12 min-w-0 flex-1 rounded-full border border-ink/20 bg-white px-5 text-[1.05rem] tracking-[0.2em]"
                 />
                 <Button type="submit" look="dark" disabled={!pin.trim() || checking} className="shrink-0 px-5">
-                  Unlock
+                  {w.unlock}
                 </Button>
               </div>
               {wrong ? (
@@ -914,14 +901,10 @@ function StartScreen({ onStart, needsPin, onUnlock }: { onStart: () => void; nee
             </form>
           ) : (
             <Button onClick={onStart} className="mt-7 min-h-16 px-9 text-[1.15rem]">
-              <Icon name="mic" size={23} /> Start
+              <Icon name="mic" size={23} /> {w.start}
             </Button>
           )}
-          <p className="mt-3 text-[0.88rem] text-muted">
-            {canListen
-              ? "Your browser will ask to use the microphone. Every question can also be answered by tapping or typing."
-              : "This browser cannot listen. Use Chrome for voice, or answer every question by tapping or typing."}
-          </p>
+          <p className="mt-3 text-[0.88rem] text-muted">{canListen ? w.canListen : w.cannotListen}</p>
         </div>
       </section>
     </Shell>
@@ -930,6 +913,7 @@ function StartScreen({ onStart, needsPin, onUnlock }: { onStart: () => void; nee
 
 /** The digits of the number heard so far, in the ten places a number has. */
 function NumberSoFar({ digits, onClear }: { digits: string; onClear: () => void }) {
+  const { t } = useLanguage();
   const half = (from: number) => (
     <span className="flex gap-1">
       {Array.from({ length: 5 }, (_, i) => digits[from + i] ?? "").map((digit, i) => (
@@ -942,14 +926,12 @@ function NumberSoFar({ digits, onClear }: { digits: string; onClear: () => void 
   return (
     <div role="status" className="animate-rise rounded-card border border-line bg-white px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <p className="text-[0.88rem] font-[620] text-muted">
-          Heard {digits.length} of 10 digits. Say the rest.
-        </p>
+        <p className="text-[0.88rem] font-[620] text-muted">{t.counter.heardDigits(digits.length)}</p>
         <button type="button" onClick={onClear} className="rounded-full px-3 py-1.5 text-[0.86rem] font-[620] text-muted hover:bg-ink/6 hover:text-ink">
-          Clear and start the number again
+          {t.counter.clearNumber}
         </button>
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1.5" aria-label={`Digits heard so far: ${digits.split("").join(" ")}`}>
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1.5" aria-label={t.counter.digitsSoFar(digits.split("").join(" "))}>
         {half(0)}
         {half(5)}
       </div>
@@ -972,20 +954,27 @@ function Row({ name, value }: { name: string; value: ReactNode }) {
 
 /** What the page made of the medicine giver's words, shown before anyone is asked to confirm. */
 function Understood({ parsed }: { parsed: ParsedDose }) {
+  const { t } = useLanguage();
+  const w = t.counter;
   const slots = SLOTS.filter((slot) => parsed.doses[slot] > 0);
   const pill = "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.84rem] font-[620]";
   return (
     <div className="rounded-2xl border border-line bg-white px-4 py-3">
-      <p className="text-[0.76rem] font-[680] tracking-[0.07em] text-muted uppercase">Understood so far</p>
+      <p className="text-[0.76rem] font-[680] tracking-[0.07em] text-muted uppercase">{w.understood}</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {slots.map((slot) => (
           <span key={slot} className={`${pill} bg-teal-soft text-teal-deep`}>
-            {slotLabel(slot)} <span className="font-[760]">{qty(parsed.doses[slot])}</span>
+            {t.slot[slot]} <span className="font-[760]">{qty(parsed.doses[slot])}</span>
           </span>
         ))}
-        {!slots.length ? <span className={`${pill} bg-amber-soft text-amber`}>{parsed.each ? `${qty(parsed.each)} each time · ` : ""}time of day not said</span> : null}
-        {parsed.food !== "any" ? <span className={`${pill} bg-paper text-ink/80`}>{parsed.food === "after" ? "After food" : "Before food"}</span> : null}
-        <span className={`${pill} bg-paper text-ink/80`}>{parsed.days === null ? `${DEFAULT_DAYS} days (not said)` : `${parsed.days} days`}</span>
+        {!slots.length ? (
+          <span className={`${pill} bg-amber-soft text-amber`}>
+            {parsed.each ? w.eachTime(qty(parsed.each)) : ""}
+            {w.timeNotSaid}
+          </span>
+        ) : null}
+        {parsed.food !== "any" ? <span className={`${pill} bg-paper text-ink/80`}>{t.food[parsed.food]}</span> : null}
+        <span className={`${pill} bg-paper text-ink/80`}>{parsed.days === null ? w.daysDefault(DEFAULT_DAYS) : t.days(parsed.days)}</span>
       </div>
     </div>
   );
@@ -993,18 +982,20 @@ function Understood({ parsed }: { parsed: ParsedDose }) {
 
 /** Medicines that were dictated together: the one the page is on, and the ones still to come. */
 function Waiting({ now, queue }: { now?: string; queue: string[] }) {
+  const { t } = useLanguage();
+  const w = t.counter;
   return (
     <div className="rounded-2xl border border-line bg-white px-4 py-3">
-      <p className="text-[0.76rem] font-[680] tracking-[0.07em] text-muted uppercase">Dictated together · {queue.length} more to come</p>
+      <p className="text-[0.76rem] font-[680] tracking-[0.07em] text-muted uppercase">{w.together(queue.length)}</p>
       {now ? (
         <p className="native mt-2 text-[0.95rem] leading-snug">
-          <span className="font-[680] text-teal-deep">Now:</span> “{now}”
+          <span className="font-[680] text-teal-deep">{w.now}</span> “{now}”
         </p>
       ) : null}
       <ol className="mt-2 grid gap-1 text-[0.9rem] leading-snug text-muted">
         {queue.map((words, i) => (
           <li key={`${i}-${words}`} className="native">
-            <span className="font-[620]">Then:</span> “{words}”
+            <span className="font-[620]">{w.then}</span> “{words}”
           </li>
         ))}
       </ol>
@@ -1026,10 +1017,12 @@ function MarkStep({
   callPack: Pack;
   onAnswer: (answer: CounterAnswer, shown: string) => void;
 }) {
+  const { t, nameOf } = useLanguage();
+  const w = t.counter;
   const slots = SLOTS.filter((slot) => draft.parsed.doses[slot] > 0);
   const used = (cue: Cue) => clashes(cue, conv.medicines);
   // The words are spoken on the call exactly as given, so they should be in the patient's language.
-  const otherLanguage = callPack.code !== pack.code ? ` The calls are in ${callPack.name}, so say it in ${callPack.name}.` : "";
+  const otherLanguage = callPack.code !== pack.code ? w.callsInOther(nameOf(callPack.code)) : "";
 
   if (draft.kind === "colour")
     return (
@@ -1045,7 +1038,7 @@ function MarkStep({
             >
               <span className="size-9 rounded-full border-2" style={{ background: COLOUR_HEX[colour], borderColor: colour === "white" ? "#9aa1ab" : "#fff", boxShadow: "0 0 0 1px #c9ced6" }} />
               <span className="native text-[0.9rem] leading-tight font-[620]">{word}</span>
-              <span className="text-[0.72rem] leading-none text-muted">{used({ kind: "colour", value: colour }) ? "used" : " "}</span>
+              <span className="text-[0.72rem] leading-none text-muted">{used({ kind: "colour", value: colour }) ? w.used : " "}</span>
             </button>
           );
         })}
@@ -1061,16 +1054,25 @@ function MarkStep({
             return (
               <Chip key={purpose} onClick={() => onAnswer({ purpose }, pack.cue(cue, "name"))} className={used(cue) ? "opacity-55" : ""}>
                 <span className="native">{pack.cue(cue, "name")}</span>
-                {used(cue) ? <span className="text-[0.78rem] font-[520] text-muted">used</span> : null}
+                {used(cue) ? <span className="text-[0.78rem] font-[520] text-muted">{w.used}</span> : null}
               </Chip>
             );
           })}
         </div>
-        <Hint>Two medicines for the same thing need different words. Other words work too: the call says them as you do.{otherLanguage}</Hint>
+        <Hint>
+          {w.purposeHint}
+          {otherLanguage}
+        </Hint>
       </>
     );
 
-  if (draft.kind === "look") return <Hint>Use the words the patient would use. The call says them exactly as you do, so keep them short.{otherLanguage}</Hint>;
+  if (draft.kind === "look")
+    return (
+      <Hint>
+        {w.lookHint}
+        {otherLanguage}
+      </Hint>
+    );
 
   // pen lines, rubber bands or a box: the page has said what to do, and waits for "ho gaya"
   if (!draft.cue) return null;
@@ -1081,46 +1083,44 @@ function MarkStep({
         {draft.kind === "box" ? slots.map((slot) => <CueMark key={slot} cue={draft.cue!} slot={slot} size={72} />) : <CueMark cue={draft.cue} size={88} />}
       </div>
       <p className="min-w-0 text-[0.9rem] leading-relaxed text-muted">
-        {swapped
-          ? "This strip has a different number of tablets from the others in its box, so a call could not say one number for the whole box. It gets pen lines instead."
-          : draft.kind === "lines"
-            ? "Use a black or blue pen, never red. A printed red line already means “prescription only”."
-            : draft.kind === "bands"
-              ? "Rubber bands can be counted by touch, for a patient who does not see well."
-              : "Every strip in a box has the same number of tablets at that time, so the call can say one number for the whole box."}
+        {swapped ? w.swapped : draft.kind === "lines" ? w.linesHint : draft.kind === "bands" ? w.bandsHint : w.boxHint}
       </p>
     </div>
   );
 }
 
 function SavingCard({ saving, onRetry, onChange }: { saving: Saving; onRetry: () => void; onChange: () => void }) {
+  const { t } = useLanguage();
+  const w = t.counter;
   if (saving.status === "failed")
     return (
       <div role="alert" className="animate-rise rounded-card border border-danger/30 bg-danger-soft px-5 py-4">
         <p className="flex items-center gap-2 text-[1.05rem] font-[680] text-danger">
-          <Icon name="alert" size={19} /> The plan was not saved
+          <Icon name="alert" size={19} /> {w.notSaved}
         </p>
         <p className="mt-1.5 text-[0.98rem] text-ink/85">{saving.message}</p>
-        <p className="mt-1 text-[0.88rem] text-muted">Nothing you entered is lost.</p>
+        <p className="mt-1 text-[0.88rem] text-muted">{w.nothingLost}</p>
         <div className="mt-3.5 flex flex-wrap gap-2">
           <Button onClick={onRetry} look="dark">
-            <Icon name="refresh" size={17} /> Try again
+            <Icon name="refresh" size={17} /> {w.tryAgain}
           </Button>
           <Button onClick={onChange} look="outline">
-            Change the plan
+            {w.changePlan}
           </Button>
         </div>
       </div>
     );
   return (
     <div className="animate-rise rounded-card border border-line bg-white px-5 py-4">
-      <p className="text-[1.12rem] font-[640]">Saving the plan…</p>
-      <p className="mt-1 text-[0.9rem] text-muted">It was read back and confirmed.</p>
+      <p className="text-[1.12rem] font-[640]">{w.saving}</p>
+      <p className="mt-1 text-[0.9rem] text-muted">{w.savingNote}</p>
     </div>
   );
 }
 
 function SavedLinks({ patientId, onAgain }: { patientId: string; onAgain: () => void }) {
+  const { t } = useLanguage();
+  const w = t.counter;
   const door = "group flex items-center gap-4 rounded-card border border-line bg-white px-5 py-5 transition-colors hover:border-teal";
   return (
     <div className="mt-4 grid gap-3">
@@ -1129,8 +1129,8 @@ function SavedLinks({ patientId, onAgain }: { patientId: string; onAgain: () => 
           <Icon name="call" size={24} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[1.15rem] leading-tight font-[700]">Open the patient's phone</span>
-          <span className="mt-0.5 block text-[0.92rem] text-muted">The practice call is ringing there now.</span>
+          <span className="block text-[1.15rem] leading-tight font-[700]">{w.openPhone}</span>
+          <span className="mt-0.5 block text-[0.92rem] text-muted">{w.openPhoneNote}</span>
         </span>
         <Icon name="arrow" className="shrink-0 text-teal-deep transition-transform group-hover:translate-x-1" />
       </Link>
@@ -1139,13 +1139,13 @@ function SavedLinks({ patientId, onAgain }: { patientId: string; onAgain: () => 
           <Icon name="family" size={24} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[1.15rem] leading-tight font-[700]">Open the family view</span>
-          <span className="mt-0.5 block text-[0.92rem] text-muted">Today's doses, alerts and the supply.</span>
+          <span className="block text-[1.15rem] leading-tight font-[700]">{w.openFamily}</span>
+          <span className="mt-0.5 block text-[0.92rem] text-muted">{w.openFamilyNote}</span>
         </span>
         <Icon name="arrow" className="shrink-0 text-teal-deep transition-transform group-hover:translate-x-1" />
       </Link>
       <Button onClick={onAgain} look="ghost" className="justify-self-start">
-        Record another plan
+        {w.another}
       </Button>
     </div>
   );

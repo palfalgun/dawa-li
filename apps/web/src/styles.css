@@ -81,3 +81,15 @@
     animation-iteration-count: 1 !important;
   }
 }
+
+/*
+ * The whole page in Hindi. Devanagari letters hang from one line drawn across a word, so
+ * spacing between letters breaks that line: none at all. Their vowel signs reach above and
+ * below the letters, so a heading needs more room between its lines than an English one.
+ */
+html:lang(hi) body * {
+  letter-spacing: 0;
+}
+html:lang(hi) :is(h1, h2, h3) {
+  line-height: 1.35;
+}

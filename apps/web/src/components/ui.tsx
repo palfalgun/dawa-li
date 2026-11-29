@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import { Link, useLocation } from "react-router-dom";
 import { COLOUR_HEX, LANGUAGES, SLOTS, getPack, isColour, type ConfigView, type Cue, type LangCode, type Medicine, type Pack, type Slot } from "@dawa/core";
 import { api } from "../api";
+import { WORDS } from "../words";
 import { configureSpeech, engines } from "../voice/speech";
 
 /* ---------- what the server told us ---------- */
@@ -58,6 +59,10 @@ const LanguageContext = createContext<{ lang: LangCode; setLang: (code: LangCode
 /** Holds the one language the app is shown in, and remembers the choice in this browser. */
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<LangCode>(rememberedLanguage);
+  // The page says which language it is in: a screen reader reads it with the right voice, and the browser picks the right letters.
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
   const setLang = (code: LangCode) => {
     setLangState(code);
     try {
@@ -70,8 +75,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * The language of the app, chosen with the switch at the top right of every page. Everything
- * the product says or shows as a sentence appears in this one language, never in two at once.
+ * The language of the app, chosen with the one switch at the top right of every page. The
+ * whole site follows it: every sentence the product says, and every label, button and hint
+ * on the screen (`t`, from words.tsx). Nothing is shown in two languages at once.
  * It is not the patient's language: a call is spoken in that, whatever this is set to.
  */
 export function useLanguage() {
@@ -83,6 +89,8 @@ export function useLanguage() {
     setLang,
     /** Every sentence and word of the app's language. */
     pack: getPack(lang),
+    /** Every label, button and hint on the screen, in the app's language. */
+    t: WORDS[lang],
     labelOf,
     /** A language's name: "Hindi" when the app is in English, "हिन्दी" when it is in Hindi. */
     nameOf: (code: LangCode) => (lang === "en" ? getPack(code).name : getPack(code).nativeName),
@@ -98,13 +106,12 @@ export function useLanguage() {
   };
 }
 
-/** The language switch. Each language is named in its own script, so its readers can find it. */
+/** The language switch, the only one, in the header. Each language is named in its own script, so its readers can find it. */
 export function LanguageSwitch() {
-  const { lang, setLang } = useLanguage();
-  // Its own name for the pill: the counter's start screen shows a second switch, and each keeps its own.
+  const { lang, setLang, t } = useLanguage();
   const pill = useId();
   return (
-    <div role="group" aria-label="Language" className="inline-flex shrink-0 rounded-full border border-ink/15 bg-white p-1">
+    <div role="group" aria-label={t.languageGroup} className="inline-flex shrink-0 rounded-full border border-ink/15 bg-white p-1">
       {LANGUAGES.map((code) => (
         <button
           key={code}
@@ -190,8 +197,9 @@ export function Icon({ name, size = 20, className = "" }: { name: keyof typeof P
 /* ---------- page frame ---------- */
 
 export function Brand() {
+  const { t } = useLanguage();
   return (
-    <Link to="/" className="inline-flex items-center gap-2.5" aria-label="Dawa Li, home">
+    <Link to="/" className="inline-flex items-center gap-2.5" aria-label={t.brand}>
       <span className="grid size-9 place-items-center rounded-xl bg-teal text-white">
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
           <rect x="2" y="7" width="20" height="10" rx="5" fill="currentColor" />
@@ -204,18 +212,23 @@ export function Brand() {
 }
 
 /**
- * The frame every page stands in: the header, and the page under it. All pages have the one
- * width, so the name and the menu stay where they are from page to page.
+ * How wide a page may be: 92rem, which leaves a laptop's screen almost no empty room at the
+ * sides. Every page and the header share it, so the name and the menu stay where they are
+ * from page to page.
  */
+const FRAME = "mx-auto max-w-[92rem] px-4 sm:px-6 lg:px-8";
+
+/** The frame every page stands in: the header, and the page under it. */
 export function Shell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const patient = usePatientLinks();
+  const { t } = useLanguage();
   const NAV: Array<{ to: string; label: string; match?: string }> = [
-    { to: "/counter", label: "Pharmacy" },
+    { to: "/counter", label: t.nav.pharmacy },
     ...(patient
       ? [
-          { to: `/phone/${patient}`, label: "Phone", match: "/phone" },
-          { to: `/family/${patient}`, label: "Family", match: "/family" },
+          { to: `/phone/${patient}`, label: t.nav.phone, match: "/phone" },
+          { to: `/family/${patient}`, label: t.nav.family, match: "/family" },
         ]
       : []),
   ];
@@ -223,7 +236,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="min-h-dvh">
       {/* On a phone the header takes two rows, so it scrolls away with the page instead of staying on top. */}
       <header className="z-30 border-b border-line/70 bg-paper/90 backdrop-blur sm:sticky sm:top-0">
-        <div className="mx-auto flex max-w-[76rem] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-6">
+        <div className={`${FRAME} flex flex-wrap items-center gap-x-3 gap-y-2 py-3`}>
           <Brand />
           {/* The links come second for the keyboard and on a wide screen. On a phone they drop to a row of their own. */}
           <nav aria-label="Main" className="order-last flex w-full items-center gap-1 sm:order-none sm:ml-auto sm:w-auto">
@@ -251,7 +264,7 @@ export function Shell({ children }: { children: ReactNode }) {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-        className="mx-auto max-w-[76rem] px-4 pt-6 pb-20 sm:px-6 sm:pt-9"
+        className={`${FRAME} pt-6 pb-20 sm:pt-9`}
       >
         {children}
       </motion.main>
@@ -262,6 +275,8 @@ export function Shell({ children }: { children: ReactNode }) {
 /** Which speech and calling services are on. "Key not set" is a normal, working state. */
 export function ServicePills() {
   const { config } = useConfig();
+  const { t } = useLanguage();
+  const w = t.services;
   if (!config) return null;
   const e = engines();
   const pill = (label: string, value: string, good: boolean) => (
@@ -272,11 +287,11 @@ export function ServicePills() {
   );
   return (
     <div className="flex flex-wrap gap-2">
-      {pill("Listening", e.listen === "sarvam" ? "Sarvam" : e.listen === "browser" ? "browser speech" : "tap or type (use Chrome for voice)", e.listen !== "none")}
-      {pill("Speaking", e.speak === "sarvam" ? "Sarvam" : e.speak === "browser" ? "browser voice" : "captions only", e.speak !== "none")}
-      {pill("Calls", config.calls.sarvam ? "real phone, Sarvam" : "on-screen phone", true)}
-      {!config.speech.sarvam ? pill("Sarvam speech", "key not set", false) : null}
-      {!config.calls.sarvam ? pill("Sarvam calls", "key not set", false) : null}
+      {pill(w.listening, e.listen === "sarvam" ? w.sarvam : e.listen === "browser" ? w.browserListening : w.noListening, e.listen !== "none")}
+      {pill(w.speaking, e.speak === "sarvam" ? w.sarvam : e.speak === "browser" ? w.browserVoice : w.captions, e.speak !== "none")}
+      {pill(w.calls, config.calls.sarvam ? w.realPhone : w.screenPhone, true)}
+      {!config.speech.sarvam ? pill(w.sarvamSpeech, w.keyNotSet, false) : null}
+      {!config.calls.sarvam ? pill(w.sarvamCalls, w.keyNotSet, false) : null}
     </div>
   );
 }
@@ -384,6 +399,7 @@ export function useDialog() {
 }
 
 function Dialog({ asked, onAnswer }: { asked: Asked; onAnswer: (value: string | boolean | null) => void }) {
+  const { t } = useLanguage();
   const box = useRef<HTMLDialogElement>(null);
   /** True when the mouse went down on the dimmed page, not inside the box and then dragged out. */
   const pressedOutside = useRef(false);
@@ -498,7 +514,7 @@ function Dialog({ asked, onAnswer }: { asked: Asked; onAnswer: (value: string | 
             disabled={checking}
             className="inline-flex min-h-12 items-center justify-center rounded-full border border-ink/20 bg-white px-5 text-[0.98rem] font-[640] text-ink transition-colors hover:border-ink/60 disabled:opacity-45"
           >
-            {asked.cancel ?? "Cancel"}
+            {asked.cancel ?? t.cancel}
           </button>
           <button
             type="submit"
@@ -506,7 +522,7 @@ function Dialog({ asked, onAnswer }: { asked: Asked; onAnswer: (value: string | 
             disabled={checking || (asked.kind === "answer" && !value.trim())}
             className={`inline-flex min-h-12 items-center justify-center rounded-full px-5 text-[0.98rem] font-[640] text-white transition-colors disabled:opacity-45 ${danger ? "bg-danger hover:bg-danger/90" : "bg-teal hover:bg-teal-deep"}`}
           >
-            {checking ? "Checking…" : asked.confirm}
+            {checking ? t.checking : asked.confirm}
           </button>
         </div>
       </form>
@@ -543,6 +559,7 @@ export function Said({ text, big = false, tone = "plain" }: { text: string; big?
 
 /** A small picture of the mark: lines, a colour dot, rubber bands, a box. */
 export function CueMark({ cue, slot, size = 64 }: { cue: Cue; slot?: Slot; size?: number }) {
+  const { t } = useLanguage();
   const n = Math.min(5, Math.max(1, Number(cue.value) || 1));
   const strip = (inner: ReactNode) => (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
@@ -575,7 +592,7 @@ export function CueMark({ cue, slot, size = 64 }: { cue: Cue; slot?: Slot; size?
         <path d="M10 26h44v24a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4Z" fill="#e2f0ed" stroke="#0f6b62" strokeWidth="1.6" />
         <path d="M7 16h50v10H7z" fill="#0f6b62" />
         <text x="32" y="45" textAnchor="middle" fontSize="11" fontWeight="700" fill="#0a4f48">
-          {slot ? { morning: "AM", afternoon: "NOON", night: "PM" }[slot] : "BOX"}
+          {t.box[slot ?? "none"]}
         </text>
       </svg>
     );
@@ -588,12 +605,9 @@ export function CueMark({ cue, slot, size = 64 }: { cue: Cue; slot?: Slot; size?
   );
 }
 
-const SLOT_LABEL: Record<Slot, string> = { morning: "Morning", afternoon: "Afternoon", night: "Night" };
-export const slotLabel = (s: Slot) => SLOT_LABEL[s];
-const qtyLabel = (q: number) => (q === 0.5 ? "½" : q === 1.5 ? "1½" : String(q));
-
 /** One medicine: its mark, its name in the language of `pack`, and when it is taken. */
 export function MedicineCard({ med, pack, index, onRemove, footer }: { med: Omit<Medicine, "id">; pack: Pack; index?: number; onRemove?: () => void; footer?: ReactNode }) {
+  const { t } = useLanguage();
   const first = SLOTS.find((s) => med.doses[s] > 0);
   const name = pack.cue(med.cue, "name", first);
   return (
@@ -613,16 +627,16 @@ export function MedicineCard({ med, pack, index, onRemove, footer }: { med: Omit
                 key={s}
                 className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.8rem] font-[620] ${med.doses[s] > 0 ? "bg-teal-soft text-teal-deep" : "bg-paper text-muted/60"}`}
               >
-                {SLOT_LABEL[s]} <span className="text-[0.92rem] font-[760]">{med.doses[s] > 0 ? qtyLabel(med.doses[s]) : "0"}</span>
+                {t.slot[s]} <span className="text-[0.92rem] font-[760]">{med.doses[s] > 0 ? t.amount(med.doses[s]) : "0"}</span>
               </span>
             ))}
           </div>
           <p className="mt-2 text-[0.86rem] text-muted">
-            {med.food === "after" ? "After food" : med.food === "before" ? "Before food" : "Any time around food"} · {med.days} days
+            {t.food[med.food]} · {t.days(med.days)}
           </p>
         </div>
         {onRemove ? (
-          <button type="button" onClick={onRemove} aria-label="Remove this medicine" className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-danger-soft hover:text-danger">
+          <button type="button" onClick={onRemove} aria-label={t.removeMedicine} className="grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-danger-soft hover:text-danger">
             <Icon name="x" size={17} />
           </button>
         ) : null}
@@ -652,7 +666,8 @@ export function MicButton({
   label?: string;
   meter?: Ref<HTMLSpanElement>;
 }) {
-  const text = label ?? { idle: "Tap to speak", speaking: "Speaking…", listening: "Listening… tap to stop", busy: "One moment…" }[state];
+  const { t } = useLanguage();
+  const text = label ?? t.mic[state];
   return (
     <button
       type="button"

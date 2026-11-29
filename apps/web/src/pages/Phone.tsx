@@ -15,7 +15,8 @@ import {
   type Spoken,
 } from "@dawa/core";
 import { ApiError, api } from "../api";
-import { Button, Chip, Icon, Said, Shell, slotLabel, useConfig, useDialog, useLanguage } from "../components/ui";
+import { Button, Chip, Icon, Said, Shell, useConfig, useDialog, useLanguage } from "../components/ui";
+import { problemText, type Words } from "../words";
 import { engines, listen, ringtone, speak, stopSpeaking } from "../voice/speech";
 
 /*
@@ -57,8 +58,6 @@ const REAL_POLL_MS = 3000;
  */
 const GIVE_UP_AFTER_S = 180;
 
-/** What a visitor does on this page, in order. */
-const STEPS = ["Medicine time", "The phone rings", "His answer"];
 /** Where the browser keeps whether every control is laid out. */
 const ALL_CONTROLS = "dawa.phone.controls";
 
@@ -92,6 +91,12 @@ interface Result {
   text: string;
 }
 
+/**
+ * How a call ended, kept as what happened, not as words: the words are written when the page
+ * is drawn, so they follow the language switch even after the call is over.
+ */
+type Ending = { call: CallRecord; gaveUp: boolean } | "stopped_waiting";
+
 const TONE: Record<Result["tone"], string> = {
   ok: "bg-ok-soft text-ok",
   warn: "bg-amber-soft text-amber",
@@ -100,37 +105,33 @@ const TONE: Record<Result["tone"], string> = {
 };
 
 /** How a call ended, in plain words. `gaveUp`: the dose is now marked missed and the family was told. */
-function describe(call: CallRecord, gaveUp: boolean): Result {
-  const missed = "This dose is now marked missed, and the family has been told.";
+function describe(ending: Ending, t: Words): Result {
+  const w = t.phone;
+  if (ending === "stopped_waiting") return { tone: "plain", text: w.stopped };
+  const { call, gaveUp } = ending;
   const practice = call.purpose === "practice";
   switch (call.outcome) {
     case "said_yes":
-      return { tone: "ok", text: 'He said yes. The dose is marked "said yes".' };
+      return { tone: "ok", text: w.saidYes };
     case "later":
-      return gaveUp ? { tone: "danger", text: `He said later. ${missed}` } : { tone: "warn", text: `He said later. Calling again in ${RULES.laterRetryMin} minutes.` };
+      return gaveUp ? { tone: "danger", text: `${w.saidLater} ${w.missed}` } : { tone: "warn", text: `${w.saidLater} ${w.callingAgain(RULES.laterRetryMin)}` };
     case "unwell":
-      return { tone: "danger", text: "He said he feels unwell. The family has been told." };
+      return { tone: "danger", text: w.saidUnwell };
     case "unclear":
-      if (practice) return { tone: "warn", text: "The practice call was cut off. Press Practice call to try again." };
-      return gaveUp ? { tone: "danger", text: `No clear answer. ${missed}` } : { tone: "warn", text: `No clear answer. Trying again in ${RULES.unclearRetryMin} minutes.` };
+      if (practice) return { tone: "warn", text: w.practiceCut };
+      return gaveUp ? { tone: "danger", text: `${w.noClear} ${w.missed}` } : { tone: "warn", text: `${w.noClear} ${w.tryingAgain(RULES.unclearRetryMin)}` };
     case "no_answer": {
-      const what = call.channel === "sarvam_phone" ? "The real phone was not picked up, or the call could not be placed." : "He did not pick up.";
-      if (practice) return { tone: "warn", text: `${what} Press Practice call to try again.` };
-      return gaveUp ? { tone: "danger", text: `${what} ${missed}` } : { tone: "warn", text: `${what} Trying again in ${RULES.unclearRetryMin} minutes.` };
+      const what = call.channel === "sarvam_phone" ? w.realNotPicked : w.notPicked;
+      if (practice) return { tone: "warn", text: `${what} ${w.practiceAgain}` };
+      return gaveUp ? { tone: "danger", text: `${what} ${w.missed}` } : { tone: "warn", text: `${what} ${w.tryingAgain(RULES.unclearRetryMin)}` };
     }
     case "practice_ok":
-      return { tone: "ok", text: "He found every medicine." };
+      return { tone: "ok", text: w.foundAll };
     case "practice_failed":
-      return { tone: "danger", text: "He could not find a medicine. The family has been told." };
+      return { tone: "danger", text: w.notFound };
     default:
-      return { tone: "plain", text: "The call ended." };
+      return { tone: "plain", text: w.callEnded };
   }
-}
-
-/** "14:00" becomes "2:00 pm". */
-function clockFace(hhmm: string): string {
-  const [h, m] = hhmm.split(":").map(Number);
-  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
 }
 
 /** "14:00" as minutes since midnight. */
@@ -139,10 +140,7 @@ const minutesOf = (hhmm: string) => {
   return h * 60 + m;
 };
 
-const dayFace = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
-
-/** "8:00 am and 9:00 pm", or "8:00 am, 2:00 pm and 9:00 pm". */
-const listed = (items: string[]) => new Intl.ListFormat("en-GB", { type: "conjunction" }).format(items);
+const dayFace = (date: string, locale: string) => new Date(`${date}T00:00:00`).toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" });
 
 /** Waits, or stops waiting the moment the call is cut. */
 const pause = (ms: number, signal: AbortSignal) =>
@@ -209,7 +207,9 @@ function PatientPhone({ id }: { id: string }) {
   const navigate = useNavigate();
   const dialog = useDialog();
   // The call is spoken in the patient's language. What this screen shows is in the app's language.
-  const { lang, pack: appPack, shown, labelOf, nameOf } = useLanguage();
+  const { lang, pack: appPack, shown, labelOf, nameOf, t } = useLanguage();
+  const w = t.phone;
+  const clockFace = t.clock;
 
   const [view, setView] = useState<PatientView | null>(null);
   const [gone, setGone] = useState(false);
@@ -217,7 +217,7 @@ function PatientPhone({ id }: { id: string }) {
   const [stage, setStage] = useState<Stage>("idle");
   const [call, setCall] = useState<CallRecord | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [result, setResult] = useState<Result | null>(null);
+  const [result, setResult] = useState<Ending | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [noMic, setNoMic] = useState(false);
   const [typed, setTyped] = useState("");
@@ -251,7 +251,7 @@ function PatientPhone({ id }: { id: string }) {
   const locked = carrying || stage === "real";
   const sample = id === SAMPLE;
 
-  const fail = (err: unknown) => setNotice(err instanceof Error && err.message ? err.message : "Something went wrong.");
+  const fail = (err: unknown) => setNotice(problemText(t, err, w.wentWrong));
 
   /* ---------- the patient ---------- */
 
@@ -290,7 +290,7 @@ function PatientPhone({ id }: { id: string }) {
     const dose = fresh?.today.doses.find((d) => d.id === ended.doseId);
     setCall(ended);
     if (!carriedHere) setEntries(replay(ended));
-    setResult(describe(ended, dose?.status === "missed"));
+    setResult({ call: ended, gaveUp: dose?.status === "missed" });
     setStage("idle");
   }
 
@@ -460,7 +460,7 @@ function PatientPhone({ id }: { id: string }) {
       await wrapUp(step.call);
     } catch (err) {
       if (signal.aborted) return;
-      setNotice(`The call was cut off. ${err instanceof Error ? err.message : ""}`.trim());
+      setNotice(w.cutOff(err instanceof Error ? problemText(t, err, "") : ""));
       setStage("idle");
     } finally {
       if (session.current?.abort === abort) session.current = null;
@@ -504,7 +504,7 @@ function PatientPhone({ id }: { id: string }) {
     try {
       const ended = await api.hangUp(call.id);
       setCall(ended);
-      setResult({ tone: "plain", text: "Stopped waiting. The phone call itself was not cut, but its answer will not be recorded." });
+      setResult("stopped_waiting");
     } catch (err) {
       fail(err);
     }
@@ -550,8 +550,7 @@ function PatientPhone({ id }: { id: string }) {
       // Reset wipes every plan, not only the sample one. Ask first when there is one to lose.
       const recorded = (await api.patients()).filter((p) => p.id !== SAMPLE).length;
       if (recorded) {
-        const lost = recorded === 1 ? "the plan" : `the ${recorded} plans`;
-        const sure = await dialog.confirm({ title: "Reset the demo?", body: `This also removes ${lost} recorded at the pharmacy.`, confirm: "Reset demo", danger: true });
+        const sure = await dialog.confirm({ title: w.resetTitle, body: w.resetBody(recorded), confirm: w.resetDemo, danger: true });
         if (!sure) return;
       }
       drop();
@@ -593,10 +592,10 @@ function PatientPhone({ id }: { id: string }) {
     return (
       <Shell>
         <div className="rounded-card border border-line bg-white p-8 text-center">
-          <h1 className="text-[1.4rem] font-[720]">No such patient</h1>
-          <p className="mt-2 text-muted">This plan is not on the server any more. The demo may have been reset.</p>
+          <h1 className="text-[1.4rem] font-[720]">{w.goneTitle}</h1>
+          <p className="mt-2 text-muted">{w.goneBody}</p>
           <Link to={`/phone/${SAMPLE}`} className="mt-5 inline-flex min-h-12 items-center rounded-full bg-teal px-5 font-[640] text-white hover:bg-teal-deep">
-            Open the sample patient's phone
+            {w.openSample}
           </Link>
         </div>
       </Shell>
@@ -611,15 +610,10 @@ function PatientPhone({ id }: { id: string }) {
   const lastLine = entries.reduce<number | undefined>((last, e) => (e.who === "call" ? e.id : last), undefined);
   const time = clock ? clockFace(clock.hhmm) : "--:--";
   const status =
-    stage === "ringing" ? "Dawa Li calling…" : onCall || stage === "elsewhere" ? "On call" : stage === "real" ? "Calling the real phone" : result || stage === "ending" ? "Call ended" : "No call";
-  const hint =
-    stage === "listening"
-      ? "Listening. Say the answer, or tap one."
-      : stage === "tapping"
-        ? noMic
-          ? "No microphone. Tap an answer."
-          : "Type what he says, then press Send."
-        : "The call is speaking. Answer when it asks.";
+    stage === "ringing" ? w.status.calling : onCall || stage === "elsewhere" ? w.status.onCall : stage === "real" ? w.status.real : result || stage === "ending" ? w.status.ended : w.status.none;
+  const hint = stage === "listening" ? w.hintListening : stage === "tapping" ? (noMic ? w.hintNoMic : w.hintTyping) : w.hintSpeaking;
+  /** How the last call ended, in the app's language. */
+  const ended = result ? describe(result, t) : null;
 
   /** Nothing is going on and nothing is left to read: the visitor has to start something. */
   const fresh = stage === "idle" && !entries.length && !result;
@@ -629,7 +623,7 @@ function PatientPhone({ id }: { id: string }) {
   const finished = stage === "idle" && Boolean(result);
   /** Which of the three steps the page is at. */
   const at = fresh ? 0 : stage === "ringing" || stage === "real" || stage === "elsewhere" ? 1 : 2;
-  const who = view ? labelOf(view.patient.label) : "the patient";
+  const who = view ? labelOf(view.patient.label) : w.thePatient;
   const demo = Boolean(config?.demoMode);
 
   /**
@@ -641,7 +635,7 @@ function PatientPhone({ id }: { id: string }) {
   const practiceFirst = Boolean(view?.plan) && !view?.patient.practiceDone;
   /** In the demo: how many minutes until a call that was put off, or went unanswered, is made again. */
   let again = 0;
-  if (view?.plan && practiceFirst) starts.push({ key: "practice", label: "Practice call", run: () => void callNow("practice") });
+  if (view?.plan && practiceFirst) starts.push({ key: "practice", label: w.practiceCall, run: () => void callNow("practice") });
   if (view?.plan && demo && clock) {
     again =
       view.today.doses
@@ -649,7 +643,7 @@ function PatientPhone({ id }: { id: string }) {
         .map((dose) => Math.ceil((Date.parse(dose.nextCallAt ?? "") - Date.parse(clock.iso)) / 60_000))
         .filter((wait) => wait > 0)
         .sort((a, b) => a - b)[0] ?? 0;
-    if (again) starts.push({ key: "again", label: `+${again} min`, run: () => void moveClock(() => api.advanceClock(again)) });
+    if (again) starts.push({ key: "again", label: w.plusMinutes(again), run: () => void moveClock(() => api.advanceClock(again)) });
     const now = minutesOf(clock.hhmm);
     const times = slots
       .map((slot) => {
@@ -662,37 +656,28 @@ function PatientPhone({ id }: { id: string }) {
       .filter((time) => time.wait > 0)
       .sort((a, b) => a.wait - b.wait);
     for (const time of times) {
-      starts.push({ key: time.slot, label: `${clockFace(SLOT_TIME[time.slot])}${time.tomorrow ? " tomorrow" : ""}`, run: () => void moveClock(() => api.advanceClock(time.wait)) });
+      const face = clockFace(SLOT_TIME[time.slot]);
+      starts.push({ key: time.slot, label: time.tomorrow ? w.tomorrow(face) : face, run: () => void moveClock(() => api.advanceClock(time.wait)) });
     }
   } else if (view?.plan && config) {
-    for (const slot of slots) starts.push({ key: slot, label: slotLabel(slot), run: () => void callNow("dose", slot) });
+    for (const slot of slots) starts.push({ key: slot, label: t.slot[slot], run: () => void callNow("dose", slot) });
   }
-  const startTitle = practiceFirst ? "Start with the practice call" : demo ? "Make it medicine time" : "Ring the phone";
-  const startLead = !view
-    ? ""
-    : !view.plan
-      ? "No plan has been recorded for this phone yet."
-      : practiceFirst
-        ? `A new plan starts with a practice call: ${who} is asked to find each medicine.`
-        : !demo
-          ? "The phone rings by itself at medicine time. To hear a call now, pick one."
-          : again
-            ? `The call comes again in ${again} minutes. Move the clock on, and the phone rings.`
-            : `This demo's clock stands still at ${time}. Pick one of ${who}'s medicine times, and the phone rings.`;
+  const startTitle = practiceFirst ? w.startPractice : demo ? w.startDemo : w.startLive;
+  const startLead = !view ? "" : !view.plan ? w.leadNoPlan : practiceFirst ? w.leadPractice(who) : !demo ? w.leadLive : again ? w.leadAgain(again) : w.leadDemo(time, who);
 
   return (
     <Shell>
       <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
         <div>
-          <p className="text-[0.82rem] font-[680] tracking-[0.08em] text-teal uppercase">Every day, at home</p>
-          <h1 className="mt-1.5 text-[clamp(1.7rem,1.35rem+1.5vw,2.3rem)] leading-[1.08] font-[770] tracking-[-0.03em]">The patient's phone</h1>
+          <p className="text-[0.82rem] font-[680] tracking-[0.08em] text-teal uppercase">{w.eyebrow}</p>
+          <h1 className="mt-1.5 text-[clamp(1.7rem,1.35rem+1.5vw,2.3rem)] leading-[1.08] font-[770] tracking-[-0.03em]">{w.title}</h1>
         </div>
         {view ? (
           <p className="text-[0.95rem] text-muted">
-            <span className="native font-[660] text-ink">{labelOf(view.patient.label)}</span> · <span className="native">{nameOf(pack.code)}</span> · keypad phone ending {phoneEnd}
-            {view.patient.callTo === "helper" ? " · a helper picks up" : ""} ·{" "}
+            <span className="native font-[660] text-ink">{labelOf(view.patient.label)}</span> · <span className="native">{nameOf(pack.code)}</span> · {w.ending(phoneEnd)}
+            {view.patient.callTo === "helper" ? w.helperPicksUp : ""} ·{" "}
             <Link to={`/family/${id}`} className="font-[640] whitespace-nowrap text-teal-deep underline-offset-4 hover:underline">
-              Family's view
+              {w.familyView}
             </Link>
           </p>
         ) : null}
@@ -700,8 +685,8 @@ function PatientPhone({ id }: { id: string }) {
 
       {/* Where the visitor is, and the way to every control for someone who knows the page. */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <ol className="flex items-center gap-1.5 text-[0.84rem] font-[640]" aria-label="Progress">
-          {STEPS.map((name, i) => {
+        <ol className="flex items-center gap-1.5 text-[0.84rem] font-[640]" aria-label={t.counter.progress}>
+          {w.steps.map((name, i) => {
             const done = finished || i < at;
             const here = !finished && i === at;
             return (
@@ -719,13 +704,13 @@ function PatientPhone({ id }: { id: string }) {
           onClick={() => showAllControls(!allControls)}
           className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-[0.9rem] font-[640] transition-colors ${allControls ? "bg-ink/8 text-ink" : "text-ink/75 hover:bg-ink/6 hover:text-ink"}`}
         >
-          All controls <Icon name="arrow" size={16} className={`transition-transform ${allControls ? "-rotate-90" : "rotate-90"}`} />
+          {w.allControls} <Icon name="arrow" size={16} className={`transition-transform ${allControls ? "-rotate-90" : "rotate-90"}`} />
         </button>
       </div>
 
       {/* On a wide screen the phone and the controls stay put while a long call scrolls between them. */}
       <div className={`mt-5 grid gap-x-8 gap-y-7 lg:grid-cols-[18rem_minmax(0,1fr)] ${allControls ? "xl:grid-cols-[18rem_minmax(0,1fr)_19rem]" : ""}`}>
-        <section ref={phoneBox} aria-label="The phone" className="flex scroll-mt-4 flex-col sm:scroll-mt-24 items-center gap-4 lg:sticky lg:top-[5.5rem] lg:self-start">
+        <section ref={phoneBox} aria-label={w.phoneLabel} className="flex scroll-mt-4 flex-col sm:scroll-mt-24 items-center gap-4 lg:sticky lg:top-[5.5rem] lg:self-start">
           <Handset
             time={time}
             status={status}
@@ -738,25 +723,25 @@ function PatientPhone({ id }: { id: string }) {
             {stage === "ringing" ? (
               <>
                 <Button onClick={pickUp}>
-                  <Icon name="call" size={19} /> Answer
+                  <Icon name="call" size={19} /> {w.answer}
                 </Button>
                 <Button look="outline" onClick={decline}>
-                  Don't answer
+                  {w.dontAnswer}
                 </Button>
               </>
             ) : onCall ? (
               <Button look="danger" onClick={hangUp}>
-                Hang up
+                {w.hangUp}
               </Button>
             ) : null}
           </div>
         </section>
 
         {/* On a small screen the first step comes above the phone: it is the one thing to do. */}
-        <section aria-label="The call" className={`min-w-0 ${firstStep ? "max-lg:order-first" : ""}`}>
+        <section aria-label={w.callLabel} className={`min-w-0 ${firstStep ? "max-lg:order-first" : ""}`}>
           {firstStep ? (
             <div className="rounded-card border border-line bg-white p-5 sm:p-6">
-              <p className="text-[0.8rem] font-[680] tracking-[0.08em] text-teal uppercase">Step 1 of 3</p>
+              <p className="text-[0.8rem] font-[680] tracking-[0.08em] text-teal uppercase">{w.stepOne}</p>
               <h2 className="mt-1 text-[1.35rem] leading-tight font-[740] tracking-[-0.02em]">{startTitle}</h2>
               <p className="mt-1.5 max-w-[34rem] text-[0.98rem] leading-relaxed text-muted">{startLead}</p>
               {starts.length ? (
@@ -769,26 +754,22 @@ function PatientPhone({ id }: { id: string }) {
                 </div>
               ) : view && !view.plan ? (
                 <Link to="/counter" className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-full bg-teal px-5 font-[640] text-white hover:bg-teal-deep">
-                  Record a plan at the pharmacy <Icon name="arrow" size={18} />
+                  {w.recordPlan} <Icon name="arrow" size={18} />
                 </Link>
               ) : null}
             </div>
           ) : (
             <>
-              <h2 className="text-[0.8rem] font-[680] tracking-[0.08em] text-muted uppercase">What the call says</h2>
-              {translated ? (
-                <p className="mt-1 text-[0.86rem] text-muted">
-                  The call is spoken in <span className="native">{pack.nativeName}</span>. This screen shows what it says in English.
-                </p>
-              ) : null}
+              <h2 className="text-[0.8rem] font-[680] tracking-[0.08em] text-muted uppercase">{w.whatSays}</h2>
+              {translated ? <p className="mt-1 text-[0.86rem] text-muted">{w.shownInEnglish(<span className="native">{pack.nativeName}</span>)}</p> : null}
             </>
           )}
           <div className="mt-3 grid grid-cols-1 gap-3">
             {stage === "ringing" && call ? (
               <div className="animate-rise rounded-card bg-teal px-5 py-5 text-white">
-                <p className="text-[clamp(1.3rem,1.05rem+1.1vw,1.75rem)] leading-tight font-[720]">Dawa Li is calling…</p>
+                <p className="text-[clamp(1.3rem,1.05rem+1.1vw,1.75rem)] leading-tight font-[720]">{w.calling}</p>
                 <p className="mt-1.5 text-white/80">
-                  {call.purpose === "practice" ? "A practice call, to check he can find each medicine." : call.slot ? `The ${slotLabel(call.slot).toLowerCase()} medicine call.` : "A medicine call."} Press Answer.
+                  {call.purpose === "practice" ? w.ringPractice : call.slot ? w.ringSlot(t.slotInLine[call.slot]) : w.ringDose} {w.pressAnswer}
                 </p>
               </div>
             ) : null}
@@ -797,10 +778,10 @@ function PatientPhone({ id }: { id: string }) {
 
             {stage === "elsewhere" && call ? (
               <div className="rounded-card border border-line bg-white px-5 py-5">
-                <p className="font-[680]">A call is already going on.</p>
-                <p className="mt-1 text-[0.95rem] text-muted">It was picked up in another window, or this page was reloaded in the middle of it.</p>
+                <p className="font-[680]">{w.elsewhere}</p>
+                <p className="mt-1 text-[0.95rem] text-muted">{w.elsewhereBody}</p>
                 <Button look="outline" onClick={() => void end(call.id, false)} className="mt-4">
-                  End that call
+                  {w.endThat}
                 </Button>
               </div>
             ) : null}
@@ -808,11 +789,11 @@ function PatientPhone({ id }: { id: string }) {
             {entries.map((e) =>
               e.who === "patient" ? (
                 <p key={e.id} className="animate-rise ml-auto w-fit max-w-full rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-[0.93rem] text-white">
-                  <span className="text-white/65">{e.tapped ? "Tapped:" : "Heard:"}</span> <span className="native font-[650]">{e.tapped ? appPack.chips[e.tapped] : (e.text ?? "(silence)")}</span>
+                  <span className="text-white/65">{e.tapped ? w.tapped : w.heard}</span> <span className="native font-[650]">{e.tapped ? appPack.chips[e.tapped] : (e.text ?? w.silence)}</span>
                   {e.kind ? (
                     <>
                       {" "}
-                      <span className="text-white/65">· sorted as:</span> <span className="font-[720]">{e.kind}</span>
+                      <span className="text-white/65">{w.sortedAs}</span> <span className="font-[720]">{w.kinds[e.kind]}</span>
                     </>
                   ) : null}
                 </p>
@@ -838,12 +819,12 @@ function PatientPhone({ id }: { id: string }) {
                     onClick={hangUp}
                     className="inline-flex min-h-10 shrink-0 items-center rounded-full bg-danger-soft px-3.5 text-[0.88rem] font-[660] text-danger transition-colors hover:bg-danger hover:text-white lg:hidden"
                   >
-                    Hang up
+                    {w.hangUp}
                   </button>
                 </div>
                 {canAnswer ? <Countdown key={stage} ms={stage === "listening" ? LISTEN_MS : TAP_WAIT_MS} /> : <span className="mt-3 block h-1" />}
                 <fieldset disabled={!canAnswer} className="mt-3 min-w-0 disabled:opacity-45">
-                  <legend className="sr-only">Answer for the patient</legend>
+                  <legend className="sr-only">{w.answerFor}</legend>
                   <div className="flex flex-wrap gap-2">
                     {TAPS.map((kind) => (
                       <Chip key={kind} onClick={() => give({ text: pack.chips[kind], tapped: kind })}>
@@ -851,7 +832,7 @@ function PatientPhone({ id }: { id: string }) {
                       </Chip>
                     ))}
                     <Chip onClick={() => give(SILENCE)} className="border-dashed">
-                      Stay silent
+                      {w.staySilent}
                     </Chip>
                   </div>
                   <form onSubmit={sendTyped} className="mt-3 flex gap-2">
@@ -862,13 +843,13 @@ function PatientPhone({ id }: { id: string }) {
                         if (stage === "listening") answer.current?.hold();
                         setTyped(e.target.value);
                       }}
-                      aria-label="Type what he says"
-                      placeholder="Or type what he says"
+                      aria-label={w.typeLabel}
+                      placeholder={w.typePlaceholder}
                       autoComplete="off"
                       className="native min-h-12 min-w-0 flex-1 rounded-full border border-ink/15 bg-white px-4 text-[0.95rem] placeholder:text-muted/70"
                     />
                     <Button type="submit" look="outline" className="shrink-0">
-                      <Icon name="send" size={17} /> Send
+                      <Icon name="send" size={17} /> {t.send}
                     </Button>
                   </form>
                 </fieldset>
@@ -881,32 +862,30 @@ function PatientPhone({ id }: { id: string }) {
               </p>
             ) : null}
 
-            {result ? (
-              <div ref={spot} role="status" className={`animate-rise flex scroll-mb-6 items-start gap-3 rounded-card px-5 py-4 ${TONE[result.tone]}`}>
-                <Icon name={result.tone === "ok" ? "check" : result.tone === "plain" ? "phone" : "alert"} size={22} className="mt-0.5 shrink-0" />
-                <p className="text-[1.05rem] font-[650]">{result.text}</p>
+            {ended ? (
+              <div ref={spot} role="status" className={`animate-rise flex scroll-mb-6 items-start gap-3 rounded-card px-5 py-4 ${TONE[ended.tone]}`}>
+                <Icon name={ended.tone === "ok" ? "check" : ended.tone === "plain" ? "phone" : "alert"} size={22} className="mt-0.5 shrink-0" />
+                <p className="text-[1.05rem] font-[650]">{ended.text}</p>
               </div>
             ) : null}
 
             {fresh && allControls ? (
               <div className="rounded-card border border-dashed border-ink/20 px-5 py-6 text-muted">
-                <p className="font-[660] text-ink">No call right now.</p>
-                <p className="mt-1 text-[0.95rem]">
-                  {demo ? "Move the clock to a medicine time, or press Call now, and the phone rings." : "The phone rings at medicine time. Press Call now to hear a call straight away."}
-                </p>
+                <p className="font-[660] text-ink">{w.noCall}</p>
+                <p className="mt-1 text-[0.95rem]">{demo ? w.noCallDemo : w.noCallLive}</p>
               </div>
             ) : null}
 
             {finished ? (
               <div className="animate-rise rounded-card border border-line bg-white p-5">
-                <h2 className="text-[1.05rem] font-[700]">What next</h2>
-                <p className="mt-1 text-[0.95rem] text-muted">The family's page shows this call now: what was said, and what it did to the day's doses.</p>
+                <h2 className="text-[1.05rem] font-[700]">{w.whatNext}</h2>
+                <p className="mt-1 text-[0.95rem] text-muted">{w.whatNextBody}</p>
                 <div className="mt-3.5 flex flex-wrap gap-2">
                   <Link to={`/family/${id}`} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-teal px-5 font-[640] text-white transition-colors hover:bg-teal-deep">
-                    See what the family sees <Icon name="arrow" size={18} />
+                    {w.seeFamily} <Icon name="arrow" size={18} />
                   </Link>
                   <Button look="outline" onClick={another}>
-                    Hear another call
+                    {w.another}
                   </Button>
                 </div>
               </div>
@@ -914,19 +893,19 @@ function PatientPhone({ id }: { id: string }) {
           </div>
         </section>
 
-        <aside id={controlsId} hidden={!allControls} aria-label="All controls" className="grid content-start gap-4 sm:grid-cols-2 lg:col-span-2 xl:sticky xl:top-[5.5rem] xl:col-span-1 xl:grid-cols-1 xl:self-start">
+        <aside id={controlsId} hidden={!allControls} aria-label={w.allControls} className="grid content-start gap-4 sm:grid-cols-2 lg:col-span-2 xl:sticky xl:top-[5.5rem] xl:col-span-1 xl:grid-cols-1 xl:self-start">
           {config?.demoMode ? (
             <div className="rounded-card border border-line bg-white p-5">
               <h2 className="flex items-center gap-2 text-[1rem] font-[700]">
-                <Icon name="clock" size={18} className="text-teal" /> Demo clock
+                <Icon name="clock" size={18} className="text-teal" /> {w.demoClock}
               </h2>
               <p className="mt-3 flex flex-wrap items-baseline gap-x-2.5">
                 <span className="text-[2rem] leading-none font-[760] tracking-[-0.03em]">{time}</span>
-                <span className="text-[0.9rem] text-muted">{clock ? dayFace(clock.date) : ""}</span>
+                <span className="text-[0.9rem] text-muted">{clock ? dayFace(clock.date, t.locale) : ""}</span>
               </p>
               <p className="mt-2 text-[0.88rem] leading-snug text-muted">
-                The clock stands still until you move it.
-                {slots.length ? ` This plan's calls go out at ${listed(slots.map((s) => clockFace(SLOT_TIME[s])))}.` : ""}
+                {w.clockStill}
+                {slots.length ? w.callsGoOut(t.list(slots.map((s) => clockFace(SLOT_TIME[s])))) : ""}
               </p>
               <div className="mt-3.5 flex flex-wrap gap-2">
                 {SLOTS.map((slot) => (
@@ -935,7 +914,7 @@ function PatientPhone({ id }: { id: string }) {
                   </Button>
                 ))}
                 <Button look="outline" disabled={locked} onClick={() => void moveClock(() => api.advanceClock(30))}>
-                  +30 min
+                  {w.plusMinutes(30)}
                 </Button>
               </div>
             </div>
@@ -943,16 +922,16 @@ function PatientPhone({ id }: { id: string }) {
 
           <div className="rounded-card border border-line bg-white p-5">
             <h2 className="flex items-center gap-2 text-[1rem] font-[700]">
-              <Icon name="call" size={18} className="text-teal" /> Call now
+              <Icon name="call" size={18} className="text-teal" /> {w.callNow}
             </h2>
             <div className="mt-3.5 flex flex-wrap gap-2">
               {slots.map((slot) => (
                 <Button key={slot} look="outline" disabled={locked} onClick={() => void callNow("dose", slot)}>
-                  {slotLabel(slot)}
+                  {t.slot[slot]}
                 </Button>
               ))}
               <Button look={view && !view.patient.practiceDone ? "primary" : "outline"} disabled={locked || !view?.plan} onClick={() => void callNow("practice")}>
-                Practice call
+                {w.practiceCall}
               </Button>
             </div>
 
@@ -961,24 +940,20 @@ function PatientPhone({ id }: { id: string }) {
                 <label className={`flex items-center gap-3 font-[640] ${sample ? "opacity-55" : "cursor-pointer"}`}>
                   <input type="checkbox" role="switch" className="peer sr-only" checked={realPhone && !sample} disabled={sample || locked} onChange={(e) => setRealPhone(e.target.checked)} />
                   <span className="relative h-7 w-12 shrink-0 rounded-full bg-ink/20 transition-colors peer-checked:bg-teal peer-focus-visible:outline-[3px] peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal/55 after:absolute after:top-1 after:left-1 after:size-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5" />
-                  Ring the real phone
+                  {w.ringReal}
                 </label>
                 <p className="mt-2 text-[0.86rem] leading-snug text-muted">
-                  {sample
-                    ? "The sample patient's number is made up, so it is never rung. Record a plan on the Pharmacy page with your own number."
-                    : realPhone
-                      ? `Call now rings the real phone ending ${phoneEnd}. Each call costs about ₹4. The practice call stays on this screen.`
-                      : "Off: Call now rings the phone on this screen."}
+                  {sample ? w.sampleNever : realPhone ? w.realOn(phoneEnd) : w.realOff}
                 </p>
               </div>
             ) : config ? (
-              <p className="mt-4 border-t border-line pt-3 text-[0.86rem] text-muted">Real phone calls: key not set</p>
+              <p className="mt-4 border-t border-line pt-3 text-[0.86rem] text-muted">{w.realKeyNotSet}</p>
             ) : null}
 
             {config?.demoMode ? (
               <div className="mt-3 border-t border-line pt-2">
                 <Button look="ghost" onClick={() => void reset()} className="-ml-3">
-                  <Icon name="refresh" size={17} /> Reset demo
+                  <Icon name="refresh" size={17} /> {w.resetDemo}
                 </Button>
               </div>
             ) : null}
@@ -1026,6 +1001,7 @@ const FINGERS = [
  */
 function Handset({ time, status, ringing, lit, onGreen, onRed }: { time: string; status: string; ringing: boolean; lit: boolean; onGreen?: () => void; onRed?: () => void }) {
   const fade = useId();
+  const { t } = useLanguage();
   // Both drawings share one frame, 280 by 452, so the hand lines up with the phone between them.
   const layer = "pointer-events-none absolute inset-0 size-full";
   return (
@@ -1069,7 +1045,7 @@ function Handset({ time, status, ringing, lit, onGreen, onRed }: { time: string;
         <div className="absolute inset-x-5 top-[10.25rem] flex items-center justify-between">
           <button
             type="button"
-            aria-label="Answer the call"
+            aria-label={t.phone.answerCall}
             onClick={onGreen}
             disabled={!onGreen}
             className={`grid h-11 w-12 place-items-center rounded-full bg-ok text-white shadow-[0_2px_0_rgba(0,0,0,0.35)] transition-opacity disabled:opacity-40 ${ringing ? "animate-listen" : ""}`}
@@ -1081,7 +1057,7 @@ function Handset({ time, status, ringing, lit, onGreen, onRed }: { time: string;
           </span>
           <button
             type="button"
-            aria-label="End the call"
+            aria-label={t.phone.endCall}
             onClick={onRed}
             disabled={!onRed}
             className="grid h-11 w-12 place-items-center rounded-full bg-danger text-white shadow-[0_2px_0_rgba(0,0,0,0.35)] transition-opacity disabled:opacity-40"
@@ -1139,6 +1115,8 @@ function Countdown({ ms }: { ms: number }) {
  */
 function RealCallWait({ placing, phoneEnd, onGiveUp }: { placing: boolean; phoneEnd: string; onGiveUp: () => void }) {
   const [seconds, setSeconds] = useState(0);
+  const { t } = useLanguage();
+  const w = t.phone;
   useEffect(() => {
     const began = Date.now();
     const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - began) / 1000)), 1000);
@@ -1146,19 +1124,16 @@ function RealCallWait({ placing, phoneEnd, onGiveUp }: { placing: boolean; phone
   }, []);
   return (
     <div className="animate-rise rounded-card border border-teal/30 bg-teal-soft px-5 py-5">
-      <p className="text-[1.25rem] leading-tight font-[720] text-teal-deep">Calling the real phone…</p>
-      <p className="mt-1.5 text-[0.95rem] text-ink/75">
-        {placing ? "Placing the call to" : "Sarvam is calling"} the phone ending {phoneEnd}. Pick it up and answer. When the call is over, what was said appears here by itself, usually
-        within a minute. Keep this page open.
-      </p>
+      <p className="text-[1.25rem] leading-tight font-[720] text-teal-deep">{w.realTitle}</p>
+      <p className="mt-1.5 text-[0.95rem] text-ink/75">{w.realBody(placing, phoneEnd)}</p>
       <p role="timer" className="mt-2 text-[0.92rem] font-[640] text-teal-deep tabular-nums">
-        Waiting {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+        {w.waiting(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`)}
       </p>
       {seconds >= GIVE_UP_AFTER_S ? (
         <div className="mt-3 border-t border-teal/20 pt-3">
-          <p className="text-[0.9rem] text-ink/75">This is taking long. Giving up frees the line, but what was said on this call will not be recorded.</p>
+          <p className="text-[0.9rem] text-ink/75">{w.takingLong}</p>
           <Button look="outline" onClick={onGiveUp} className="mt-3">
-            Give up on this call
+            {w.giveUp}
           </Button>
         </div>
       ) : null}

@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll } from "framer-motion";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Link } from "react-router-dom";
-import { Icon } from "./ui";
+import { Icon, useLanguage } from "./ui";
 
 /*
  * The product in three steps. The names stand on the left, large; the step that is chosen
@@ -80,6 +80,7 @@ const LINGER = 0.9;
 
 export function Steps({ steps }: { steps: Step[] }) {
   const [active, setActive] = useState(0);
+  const { lang, t } = useLanguage();
   const id = useId();
   const still = useReducedMotion();
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -191,7 +192,7 @@ export function Steps({ steps }: { steps: Step[] }) {
     <div ref={track} style={hold ? { height: hold.high + (steps.length - 1 + LINGER) * hold.each } : undefined}>
       <div ref={held} style={hold ? { position: "sticky", top: hold.top } : undefined} className="grid items-center gap-x-10 gap-y-9 md:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)]">
         <div className="min-w-0">
-          <div role="tablist" aria-orientation="vertical" aria-label="The three steps" className="grid gap-7 sm:gap-8">
+          <div role="tablist" aria-orientation="vertical" aria-label={t.home.stepsLabel} className="grid gap-7 sm:gap-8">
             {steps.map((s, i) => {
               const on = i === active;
               return (
@@ -222,7 +223,7 @@ export function Steps({ steps }: { steps: Step[] }) {
                   <motion.span
                     animate={{ x: on ? 10 : 0, opacity: on ? 1 : 0.38 }}
                     transition={{ duration: 0.6, ease: EASE_OUT }}
-                    className="block text-[clamp(2rem,1.35rem+3vw,3.4rem)] leading-[0.92] font-[820] tracking-[-0.045em] text-ink uppercase"
+                    className={`block text-[clamp(2rem,1.35rem+3vw,3.4rem)] font-[820] text-ink ${lang === "hi" ? "leading-[1.2]" : "leading-[0.92] tracking-[-0.045em] uppercase"}`}
                   >
                     {s.title[0]}
                     <br />
