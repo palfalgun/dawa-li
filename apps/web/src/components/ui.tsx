@@ -510,12 +510,11 @@ export function Chip({ children, onClick, active = false, className = "" }: { ch
   );
 }
 
-/** What the product says, in the app's language. `gloss` is the same sentence in English, when `text` is not. */
-export function Said({ text, gloss, big = false, tone = "plain" }: { text: string; gloss?: string; big?: boolean; tone?: "plain" | "teal" }) {
-  const { shown } = useLanguage();
+/** A sentence the product says, in the app's language. */
+export function Said({ text, big = false, tone = "plain" }: { text: string; big?: boolean; tone?: "plain" | "teal" }) {
   return (
     <div className={`animate-rise rounded-card px-5 py-4 ${tone === "teal" ? "bg-teal text-white" : "border border-line bg-white"}`}>
-      <p className={`native font-[600] ${big ? "text-[clamp(1.3rem,1.05rem+1.1vw,1.75rem)]" : "text-[1.12rem]"}`}>{shown(text, gloss)}</p>
+      <p className={`native font-[600] ${big ? "text-[clamp(1.3rem,1.05rem+1.1vw,1.75rem)]" : "text-[1.12rem]"}`}>{text}</p>
     </div>
   );
 }
