@@ -227,9 +227,10 @@ export function tick() {
       }
       if (dose.nextCallAt && at < new Date(dose.nextCallAt)) continue;
       if (openCall(patient.id)) continue; // one call at a time
-      // Live, with the calling keys set, the patient's own phone rings. In demo mode, and with no
-      // keys, it is the phone on the screen. The sample patient's made-up number is never rung.
-      const real = !config.demoMode && enabled.sarvamCalls && patient.id !== SAMPLE_ID;
+      // Live, with the calling keys and a counter PIN set, the patient's own phone rings. In demo
+      // mode, with no keys, or with a counter anyone can use, it is the phone on the screen. The
+      // sample patient's made-up number is never rung.
+      const real = !config.demoMode && enabled.sarvamCalls && Boolean(config.counterPin) && patient.id !== SAMPLE_ID;
       startCall({ patient, purpose: "dose", slot: dose.slot, dose, channel: real ? "sarvam_phone" : "simulator" });
     }
 

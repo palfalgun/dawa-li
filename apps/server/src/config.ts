@@ -31,6 +31,11 @@ export const config = {
   tzOffsetMin: Number(env("TZ_OFFSET_MIN") ?? 330),
   /** Public address of this server, needed only for Sarvam's call-result webhook. */
   publicUrl: env("PUBLIC_URL"),
+  /**
+   * Live mode only. With a PIN set, only someone who knows it can record a plan, and only
+   * then are real phones rung: a plan makes this server call a number every day.
+   */
+  counterPin: env("COUNTER_PIN"),
 
   /** Sarvam speech APIs: speech-to-text and text-to-speech. */
   speech: {

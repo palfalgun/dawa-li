@@ -14,8 +14,8 @@ const offline = vi.fn(async (): Promise<Response> => {
 });
 
 const get = async <T>(url: string) => (await app.request(url)).json() as Promise<T>;
-const post = async <T>(url: string, body?: unknown) => {
-  const res = await app.request(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
+const post = async <T>(url: string, body?: unknown, headers: Record<string, string> = {}) => {
+  const res = await app.request(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body ?? {}) });
   return { status: res.status, body: (await res.json()) as T };
 };
 
@@ -29,7 +29,7 @@ const plan: PlanInput = {
 };
 
 beforeEach(() => {
-  Object.assign(config, { demoMode: true, tzOffsetMin: 330, publicUrl: undefined });
+  Object.assign(config, { demoMode: true, tzOffsetMin: 330, publicUrl: undefined, counterPin: undefined });
   Object.assign(enabled, { sarvamSpeech: false, sarvamCalls: false });
   offline.mockClear();
   vi.stubGlobal("fetch", offline);
@@ -367,9 +367,10 @@ describe("live mode (DEMO_MODE=false)", () => {
     expect(offline).not.toHaveBeenCalled();
   });
 
-  it("rings the patient's own phone at medicine time when the calling keys are set", async () => {
+  it("rings the patient's own phone at medicine time when the calling keys and the counter PIN are set", async () => {
     const sarvam = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ attempt_id: "att_live" })));
-    const { patientId } = (await post<{ patientId: string }>("/api/plans", plan)).body;
+    config.counterPin = "2468";
+    const { patientId } = (await post<{ patientId: string }>("/api/plans", plan, { "x-counter-pin": "2468" })).body;
     await letPracticeGo(patientId);
 
     enabled.sarvamCalls = true;
@@ -383,6 +384,70 @@ describe("live mode (DEMO_MODE=false)", () => {
     expect(url).toContain("/outbounds");
     expect(JSON.stringify(JSON.parse(String(init?.body)))).toContain("+919811122233");
     expect(db.calls.at(-1)).toMatchObject({ patientId, purpose: "dose", slot: "morning", channel: "sarvam_phone" });
+  });
+});
+
+describe("the counter PIN", () => {
+  const realAgent = { ...config.agent };
+  const india = (hhmm: string) => new Date(`2026-11-30T${hhmm}:00+05:30`);
+  const withCallingKeys = () => {
+    enabled.sarvamCalls = true;
+    Object.assign(config.agent, { apiKey: "test-key", orgId: "org", workspaceId: "ws", appId: "app", appVersion: 3, connectionId: "conn", agentPhone: "+911100000000" });
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+    Object.assign(config.agent, realAgent);
+  });
+
+  it("is not asked for in demo mode, even when one is set", async () => {
+    config.counterPin = "2468";
+    expect((await get<ConfigView>("/api/config")).counter.pin).toBe(false);
+    expect((await post("/api/plans", plan)).status).toBe(200);
+  });
+
+  it("live: a plan can be recorded only with the right PIN", async () => {
+    Object.assign(config, { demoMode: false, counterPin: "2468" });
+    dropSample();
+    expect((await get<ConfigView>("/api/config")).counter.pin).toBe(true);
+
+    expect((await post<{ error: string }>("/api/plans", plan)).body.error).toBe("pin_required");
+    expect((await post("/api/plans", plan, { "x-counter-pin": "0000" })).status).toBe(401);
+    expect(db.patients).toEqual([]);
+
+    expect((await post("/api/counter/unlock", {}, { "x-counter-pin": "0000" })).status).toBe(401);
+    expect((await post("/api/counter/unlock", {}, { "x-counter-pin": "2468" })).status).toBe(200);
+    expect((await post("/api/plans", plan, { "x-counter-pin": "2468" })).status).toBe(200);
+    expect(db.patients).toHaveLength(1);
+  });
+
+  it("live: someone guessing the PIN is slowed down", async () => {
+    Object.assign(config, { demoMode: false, counterPin: "2468" });
+    let last = 401;
+    for (let i = 0; i < 12 && last === 401; i++) last = (await post("/api/counter/unlock", {}, { "x-counter-pin": String(1000 + i), "x-forwarded-for": "203.0.113.20" })).status;
+    expect(last).toBe(429);
+  });
+
+  it("live, with no PIN set: the counter is open, so no real phone is ever rung", async () => {
+    const sarvam = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ attempt_id: "att_x" })));
+    config.demoMode = false;
+    dropSample();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(india("06:30"));
+    const { patientId } = (await post<{ patientId: string }>("/api/plans", plan)).body;
+    const practice = (await get<{ call: CallRecord | null }>(`/api/patients/${patientId}/incoming`)).call;
+    if (practice) await post(`/api/calls/${practice.id}/hangup`);
+
+    withCallingKeys();
+    vi.stubGlobal("fetch", sarvam);
+    // "Call now" to the real phone is refused
+    const now = await post<{ error: string }>(`/api/patients/${patientId}/calls`, { purpose: "dose", slot: "morning", channel: "sarvam_phone" });
+    expect(now.status).toBe(403);
+    expect(now.body.error).toBe("counter_pin_needed");
+    // and at medicine time it is the phone on the screen that rings
+    vi.setSystemTime(india("08:01"));
+    const { call } = await get<{ call: CallRecord }>(`/api/patients/${patientId}/incoming`);
+    expect(call).toMatchObject({ purpose: "dose", slot: "morning", channel: "simulator" });
+    expect(sarvam).not.toHaveBeenCalled();
   });
 });
 

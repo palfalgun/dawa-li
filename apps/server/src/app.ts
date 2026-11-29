@@ -44,6 +44,7 @@ api.get("/config", (c) => {
     demoMode: config.demoMode,
     speech: { sarvam: enabled.sarvamSpeech },
     calls: { sarvam: enabled.sarvamCalls },
+    counter: { pin: pinNeeded() },
     languages: LANGUAGES.map((code) => {
       const p = getPack(code);
       return { code, name: p.name, nativeName: p.nativeName, bcp47: p.bcp47 };
@@ -51,6 +52,40 @@ api.get("/config", (c) => {
     clock: clockInfo(),
   };
   return c.json(view);
+});
+
+/* ---------- who may record a plan ---------- */
+
+/** How often one caller did something in the last minute, by address. */
+function within(use: Map<string, number[]>, c: Context, perMinute: number): boolean {
+  const forwarded = c.req.header("x-forwarded-for")?.split(",")[0].trim();
+  const socket = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress;
+  const who = forwarded || socket || "local";
+  const minuteAgo = Date.now() - 60_000;
+  const recent = (use.get(who) ?? []).filter((at) => at > minuteAgo);
+  if (use.size > 5000) use.clear();
+  if (recent.length >= perMinute) return use.set(who, recent), false;
+  return use.set(who, [...recent, Date.now()]), true;
+}
+
+/*
+ * Live, a saved plan makes this server ring a phone number every day. So with COUNTER_PIN
+ * set, only someone who knows it can record a plan. Demo mode is open to all: it rings
+ * nothing but the phone on the screen.
+ */
+const pinNeeded = () => !config.demoMode && Boolean(config.counterPin);
+function pinGiven(c: Context): boolean {
+  const given = Buffer.from(c.req.header("x-counter-pin") ?? "");
+  const pin = Buffer.from(config.counterPin ?? "");
+  return given.length === pin.length && crypto.timingSafeEqual(given, pin);
+}
+const pinTries = new Map<string, number[]>();
+
+/** The counter page checks the PIN before the conversation starts, not after it. */
+api.post("/counter/unlock", (c) => {
+  if (!pinNeeded()) return c.json({ ok: true });
+  if (!within(pinTries, c, 10)) return c.json({ error: "too_many_requests", message: "Too many tries. Wait a minute." }, 429);
+  return pinGiven(c) ? c.json({ ok: true }) : c.json({ error: "wrong_pin", message: "That is not the counter PIN." }, 401);
 });
 
 /* ---------- patients and plans ---------- */
@@ -94,6 +129,7 @@ api.get("/patients/:id", (c) => {
 
 /** The counter page saves a plan here, only after it has been read back and confirmed. */
 api.post("/plans", async (c) => {
+  if (pinNeeded() && !pinGiven(c)) return c.json({ error: "pin_required", message: "Enter the counter PIN to record a plan." }, 401);
   const input = (await c.req.json()) as PlanInput;
   const phone = String(input?.patient?.phone ?? "").replace(/\D/g, "").slice(-10);
   if (phone.length !== 10) throw new Error("The patient's phone number must have 10 digits");
@@ -168,6 +204,9 @@ api.post("/patients/:id/calls", async (c) => {
     if (body.purpose === "practice")
       return c.json({ error: "dose_calls_only", message: "A practice call cannot go to a real phone yet. It runs on the on-screen phone." }, 400);
     if (!enabled.sarvamCalls) throw new sarvam.NotConfigured("Sarvam calls");
+    // Live, with a counter anyone can use, anyone could make this server ring any number.
+    if (!config.demoMode && !config.counterPin)
+      return c.json({ error: "counter_pin_needed", message: "Set COUNTER_PIN before real phones are rung in live mode. Without it anyone who opens the page could record a plan for any number." }, 403);
   }
   return c.json(callNow(id, body.purpose ?? "dose", body.slot, body.channel));
 });
@@ -247,16 +286,7 @@ const MAX_SENTENCE = 600;
 const MAX_RECORDING = 2_000_000;
 const voiceUse = new Map<string, number[]>();
 
-function voiceAllowed(c: Context): boolean {
-  const forwarded = c.req.header("x-forwarded-for")?.split(",")[0].trim();
-  const socket = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress;
-  const who = forwarded || socket || "local";
-  const minuteAgo = Date.now() - 60_000;
-  const recent = (voiceUse.get(who) ?? []).filter((at) => at > minuteAgo);
-  if (voiceUse.size > 5000) voiceUse.clear();
-  if (recent.length >= VOICE_PER_MINUTE) return voiceUse.set(who, recent), false;
-  return voiceUse.set(who, [...recent, Date.now()]), true;
-}
+const voiceAllowed = (c: Context) => within(voiceUse, c, VOICE_PER_MINUTE);
 const slowDown = (c: Context) => c.json({ error: "too_many_requests", message: "Too many speech requests. Wait a minute." }, 429);
 
 api.post("/voice/tts", async (c) => {
