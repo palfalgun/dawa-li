@@ -14,7 +14,34 @@ docker compose up --build
 Then open <http://localhost:8080> in Chrome. No keys and no `.env` file are needed: it uses
 the browser's own speech and an on-screen keypad phone.
 
-To switch on Sarvam speech and real phone calls, copy `.env.example` to `.env` and fill it in.
+## Try it in three minutes
+
+Nothing here needs a microphone: every question can also be answered by tapping.
+
+1. **The daily call.** Open <http://localhost:8080/phone/sample>. The clock is frozen at
+   7:55 am. Press **8:00 am** and the on-screen keypad phone rings. Press **Answer**. It
+   names the strip and asks "दवा ली?". Say "haan", or tap **हाँ**.
+2. **The other answers.** Press **Reset demo**, ring it again, and try **Stay silent**,
+   "abhi nahi" or "chakkar aa raha hai". Silence is never a yes; "not yet" brings a second
+   call 30 minutes later (press **+30 min**); feeling unwell tells the family at once.
+3. **The family's view.** Open <http://localhost:8080/family/sample>: today's doses, alerts,
+   the tablets that should be left, and what was said on each call.
+4. **The counter.** Open <http://localhost:8080/counter> and record a plan by voice, or
+   press **Try a sample** at each step. The plan is saved only after it is read back and
+   confirmed, and a practice call then rings on the phone page.
+
+Use Chrome or Edge on a laptop. Firefox can speak but cannot listen, so there you tap.
+
+## Keys (all optional)
+
+| Without any key | With keys in `.env` |
+| --- | --- |
+| The browser's own Hindi and English speech | Sarvam speech: `SARVAM_API_KEY` |
+| A keypad phone drawn on the screen | A real call to a real phone through Sarvam Voice Agents: `SARVAM_AGENT_API_KEY` and its ids |
+
+Copy `.env.example` to `.env` and fill it in; it explains each line. A page that needs a
+missing key says "key not set". The sample patient's phone number is made up, so the
+server never rings it, with or without keys.
 
 ## How it works
 
