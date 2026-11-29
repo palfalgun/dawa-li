@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 10:55 pm IST (the Sarvam calling agent is created and checked by
-text chat; the teammate's one-language screens, modals and hand-held phone are merged in).
+Last updated: 29 Nov 2026, 11:05 pm IST (the home page is a landing page: what the product
+is, a button into the live demo, the three steps shown one at a time, then the demo).
 
 ---
 
@@ -61,11 +61,11 @@ building, and came back late that night with the changes below, so two sessions 
 `main` again: pull before every task. The table still shows which files belong together and
 which are shared.
 
-**Late on 29 Nov the teammate's session made three changes**, after running the app: one
+**Late on 29 Nov the teammate's session made four changes**, after running the app: one
 language switch for the whole app (section 5.9), a modal in place of the browser's
-pop-ups, and the on-screen phone drawn in a hand (section 9). They touch `ui.tsx`,
-`main.tsx` and all four pages, and the teammate pushes them straight to `main`: pull
-before changing those files again.
+pop-ups, the on-screen phone drawn in a hand, and the home page as a landing page
+(section 9). They touch `ui.tsx`, `main.tsx` and all four pages, and the teammate pushes
+them straight to `main`: pull before changing those files again.
 
 | Track | Owner | Owns these files |
 | --- | --- | --- |
@@ -346,9 +346,17 @@ apps/web/           React, Vite, Tailwind 4
   src/pages/          Home, Counter, Family, Phone (all built)
   src/components/ui.tsx   Shell, Button, Chip, Said, MicButton, CueMark, MedicineCard,
                           LanguageSwitch and useLanguage (section 5.9), useDialog (the modal)
+  src/components/Steps.tsx  the three steps on the home page, with a picture for each
+  src/assets/steps/       those pictures: our own screens, in Hindi and in English
   src/voice/speech.ts     speak() and listen(): Sarvam, or the browser, or captions only
   src/api.ts              every call to the server
 ```
+
+**Movement** on the pages comes from one library, `framer-motion`: each page eases in, the
+language switch's pill slides, and the home page's pictures arrive in pieces. It is kept
+small and short. Someone who has asked their device for less movement gets none of the
+sliding or growing (`MotionConfig reducedMotion="user"` in `main.tsx`, and `useReducedMotion`
+where a size is animated). Nothing waits hidden for an animation to show it.
 
 **Three ideas hold it together**
 
@@ -669,6 +677,14 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       keypad phone with silver keys, held in a hand. The screen still tells a screen reader
       the time and the call's state, and the green and red keys are still the only ones
       that work. Checked in Chrome at both sizes.
+- [x] **C14 The home page as a landing page** (`Home.tsx`, `Steps.tsx`, `ui.tsx`,
+      `main.tsx`). Done 29 Nov, in two sections. First what the product is: one sentence,
+      the button "Try the live demo" (it opens the patient's phone; on a live server it
+      reads "Record a plan"), and the three steps, chosen by pointing, tapping or the arrow
+      keys. Then the working demo: try it in a minute, what is switched on, what it never
+      does. Checked in Chrome at both sizes, with less movement asked for, and in live
+      mode: 68 checks. **The three steps' pictures are captures of our own screens:** when
+      the counter's read-back, the phone or the family page changes its look, take them again.
 
 ### Later
 
@@ -678,6 +694,16 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **29 Nov** The home page is a landing page, not a list of doors. The teammate asked for
+  it: a visitor should be told what this is before being handed a page of controls. Its
+  one button opens the live demo. A "Request a demo" button was asked for too and is not
+  built: nothing in the app can receive a request yet (section 10).
+- **29 Nov** One library for movement, `framer-motion`. The three-steps component was
+  built with it, after a design the teammate brought that used a second library (GSAP)
+  and stock photographs: we use neither. Its pictures are our own screens, served by the
+  app itself, so the page still needs nothing from the internet.
+- **29 Nov** The pictures of the three steps arrive in pieces and then close up into the
+  whole screen. Left in pieces, the gaps cut through the words on a screen.
 - **29 Nov** The calling agent gets two more sentences from us: `opening`, so its own first
   line is ours even without the override, and `reply_who` ("Main dawa yaad dilane wala
   computer sahayak hoon..."), so "who is this, a person or a machine?" gets a true answer
@@ -842,6 +868,10 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - The counter page's own final question ("... sab sahi hai?") still counts as a yes if a
   microphone hears it. Like the phone page, the counter page now waits a third of a second
   after its last word before it listens. Is that enough in a real room? Not checked by ear.
+- "Request a demo": where would a request go? An address to write to has to be one the
+  team is happy to publish; a form stores people's names and numbers, and needs a privacy
+  note and someone to read it. Until that is settled the home page's button opens the
+  live demo.
 - Should the app open in English or in Hindi? English was chosen so that every judge can
   read the screens. A counter in real use would rather open in Hindi. It is one line
   (`OPENS_IN` in `ui.tsx`).
