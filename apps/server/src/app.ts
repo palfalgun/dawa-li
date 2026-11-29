@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import {
   CUE_KINDS,
   LANGUAGES,
@@ -56,6 +56,8 @@ api.get("/config", (c) => {
 /* ---------- patients and plans ---------- */
 
 api.get("/patients", (c) => {
+  // Live, there is no list for anyone to read: a family reaches its plan by its own link only.
+  if (!config.demoMode) return c.json([] satisfies PatientSummary[]);
   const list: PatientSummary[] = db.patients.map((p) => ({
     id: p.id,
     label: p.label,
@@ -222,6 +224,8 @@ api.post("/demo/clock", async (c) => {
 });
 
 api.post("/demo/reset", (c) => {
+  // Live, this would wipe every family's plan.
+  if (!config.demoMode) throw new Error("Reset is only for demo mode");
   seed();
   delete db.meta.clockMs;
   tick();
@@ -232,11 +236,34 @@ api.post("/demo/reset", (c) => {
 
 const ttsDir = path.join(config.dataDir, "tts");
 
+/*
+ * These two routes spend the Sarvam key, and anyone who can open the page can call them. So
+ * each caller gets a fair number of requests a minute, a sentence has a longest length and
+ * a recording a largest size. A page that is refused falls back to the browser's own speech.
+ */
+const VOICE_PER_MINUTE = 60;
+const MAX_SENTENCE = 600;
+const MAX_RECORDING = 2_000_000;
+const voiceUse = new Map<string, number[]>();
+
+function voiceAllowed(c: Context): boolean {
+  const forwarded = c.req.header("x-forwarded-for")?.split(",")[0].trim();
+  const socket = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress;
+  const who = forwarded || socket || "local";
+  const minuteAgo = Date.now() - 60_000;
+  const recent = (voiceUse.get(who) ?? []).filter((at) => at > minuteAgo);
+  if (voiceUse.size > 5000) voiceUse.clear();
+  if (recent.length >= VOICE_PER_MINUTE) return voiceUse.set(who, recent), false;
+  return voiceUse.set(who, [...recent, Date.now()]), true;
+}
+const slowDown = (c: Context) => c.json({ error: "too_many_requests", message: "Too many speech requests. Wait a minute." }, 429);
+
 api.post("/voice/tts", async (c) => {
   const body = (await c.req.json()) as { text?: string; lang?: string };
-  const text = String(body.text ?? "").slice(0, 2000);
+  const text = String(body.text ?? "").slice(0, MAX_SENTENCE);
   if (!text) throw new Error("No text to speak");
   if (!enabled.sarvamSpeech) throw new sarvam.NotConfigured("Sarvam speech");
+  if (!voiceAllowed(c)) return slowDown(c);
   const pack = getPack(body.lang);
   // Sentences repeat all day, so each one is paid for once and then served from disk.
   const key = crypto.createHash("sha1").update([config.speech.ttsModel, config.speech.ttsSpeaker, config.speech.ttsPace, pack.bcp47, text].join("|")).digest("hex");
@@ -253,7 +280,10 @@ api.post("/voice/tts", async (c) => {
 
 api.post("/voice/stt", async (c) => {
   if (!enabled.sarvamSpeech) throw new sarvam.NotConfigured("Sarvam speech");
+  if (!voiceAllowed(c)) return slowDown(c);
+  if (Number(c.req.header("content-length") ?? 0) > MAX_RECORDING) return c.json({ error: "too_large", message: "That recording is too long." }, 413);
   const audio = await c.req.arrayBuffer();
+  if (audio.byteLength > MAX_RECORDING) return c.json({ error: "too_large", message: "That recording is too long." }, 413);
   if (audio.byteLength < 200) return c.json({ text: "" });
   const pack = getPack(c.req.query("lang"));
   return c.json(await sarvam.stt(audio, c.req.header("content-type") ?? "audio/webm", pack.bcp47));

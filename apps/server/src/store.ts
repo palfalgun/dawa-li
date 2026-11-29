@@ -64,7 +64,18 @@ export function load() {
   } catch {
     db = empty();
   }
-  if (!db.patients.length) seed();
+  // Demo mode starts with the sample patient. Live mode holds only plans recorded at the counter.
+  if (!config.demoMode) dropSample();
+  else if (!db.patients.length) seed();
+}
+
+/** Takes out the sample patient and everything of his: in live mode nothing is made up. */
+export function dropSample() {
+  db.patients = db.patients.filter((p) => p.id !== SAMPLE_ID);
+  db.plans = db.plans.filter((p) => p.patientId !== SAMPLE_ID);
+  db.doses = db.doses.filter((d) => d.patientId !== SAMPLE_ID);
+  db.calls = db.calls.filter((c) => c.patientId !== SAMPLE_ID);
+  db.alerts = db.alerts.filter((a) => a.patientId !== SAMPLE_ID);
 }
 
 /* ---------- the clock ---------- */

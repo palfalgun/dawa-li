@@ -26,9 +26,9 @@ import {
   type Slot,
   type Spoken,
 } from "@dawa/core";
-import { enabled } from "./config";
+import { config, enabled } from "./config";
 import * as sarvam from "./sarvam";
-import { activePlan, addAlert, callById, db, dosesOn, ensureDose, local, localOf, now, openCall, patientById, save } from "./store";
+import { SAMPLE_ID, activePlan, addAlert, callById, db, dosesOn, ensureDose, local, localOf, now, openCall, patientById, save } from "./store";
 
 /*
  * Runs calls and the schedule. The call itself is decided by the flow in @dawa/core; this
@@ -227,7 +227,10 @@ export function tick() {
       }
       if (dose.nextCallAt && at < new Date(dose.nextCallAt)) continue;
       if (openCall(patient.id)) continue; // one call at a time
-      startCall({ patient, purpose: "dose", slot: dose.slot, dose });
+      // Live, with the calling keys set, the patient's own phone rings. In demo mode, and with no
+      // keys, it is the phone on the screen. The sample patient's made-up number is never rung.
+      const real = !config.demoMode && enabled.sarvamCalls && patient.id !== SAMPLE_ID;
+      startCall({ patient, purpose: "dose", slot: dose.slot, dose, channel: real ? "sarvam_phone" : "simulator" });
     }
 
     // five days before the tablets run out, tell the family once

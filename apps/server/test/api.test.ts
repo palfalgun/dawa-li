@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CallRecord, CallStepView, ConfigView, PatientView, PlanInput } from "@dawa/core";
 import { app } from "../src/app";
 import { config, enabled } from "../src/config";
-import { db, seed, setPersist } from "../src/store";
+import { tick } from "../src/engine";
+import { db, dropSample, seed, setPersist } from "../src/store";
 
 setPersist(false);
 
@@ -293,5 +294,104 @@ describe("listening through Sarvam", () => {
     const file = (init!.body as FormData).get("file") as File;
     expect(file.type).toBe("audio/webm");
     expect(file.name).toBe("speech.webm");
+  });
+});
+
+describe("live mode (DEMO_MODE=false)", () => {
+  const realAgent = { ...config.agent };
+  /** 30 Nov 2026 at this time of day in India, as the server's clock. */
+  const india = (hhmm: string) => new Date(`2026-11-30T${hhmm}:00+05:30`);
+  /** The first call after a plan is saved is the practice call. Nobody picks it up here. */
+  const letPracticeGo = async (id: string) => {
+    const { call } = await get<{ call: CallRecord | null }>(`/api/patients/${id}/incoming`);
+    if (call) await post(`/api/calls/${call.id}/hangup`);
+  };
+
+  beforeEach(() => {
+    config.demoMode = false;
+    dropSample();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(india("06:30"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    Object.assign(config.agent, realAgent);
+  });
+
+  it("has no sample patient, and no list of patients for anyone to read", async () => {
+    expect(db.patients).toEqual([]);
+    expect((await app.request("/api/patients/sample")).status).toBe(404);
+    await post("/api/plans", plan);
+    expect(db.patients).toHaveLength(1);
+    expect(await get<unknown[]>("/api/patients")).toEqual([]);
+  });
+
+  it("gives each plan a link that cannot be guessed", async () => {
+    const first = (await post<{ patientId: string }>("/api/plans", plan)).body.patientId;
+    const second = (await post<{ patientId: string }>("/api/plans", { ...plan, patient: { ...plan.patient, phone: "98222 33344" } })).body.patientId;
+    expect(first).toMatch(/^pt_[a-z0-9]{18,}$/);
+    expect(second).not.toBe(first);
+    // made in the same instant, the two still share almost nothing after the time
+    expect(first.slice(-12)).not.toBe(second.slice(-12));
+    expect((await get<PatientView>(`/api/patients/${first}`)).patient.phone).toBe("9811122233");
+  });
+
+  it("refuses the demo routes: nobody can wipe the plans or move the clock", async () => {
+    const { patientId } = (await post<{ patientId: string }>("/api/plans", plan)).body;
+    expect((await post("/api/demo/reset")).status).toBe(400);
+    expect((await post("/api/demo/clock", { set: "08:00" })).status).toBe(400);
+    expect(db.patients.map((p) => p.id)).toEqual([patientId]);
+  });
+
+  it("uses the real time, and rings the phone on the screen at medicine time when no calling keys are set", async () => {
+    const { patientId } = (await post<{ patientId: string }>("/api/plans", plan)).body;
+    await letPracticeGo(patientId);
+    tick();
+    expect((await get<{ call: CallRecord | null }>(`/api/patients/${patientId}/incoming`)).call).toBeNull();
+
+    vi.setSystemTime(india("08:01"));
+    const { call } = await get<{ call: CallRecord }>(`/api/patients/${patientId}/incoming`);
+    expect(call).toMatchObject({ purpose: "dose", slot: "morning", channel: "simulator" });
+    expect(offline).not.toHaveBeenCalled();
+  });
+
+  it("rings the patient's own phone at medicine time when the calling keys are set", async () => {
+    const sarvam = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ attempt_id: "att_live" })));
+    const { patientId } = (await post<{ patientId: string }>("/api/plans", plan)).body;
+    await letPracticeGo(patientId);
+
+    enabled.sarvamCalls = true;
+    Object.assign(config.agent, { apiKey: "test-key", orgId: "org", workspaceId: "ws", appId: "app", appVersion: 3, connectionId: "conn", agentPhone: "+911100000000" });
+    vi.stubGlobal("fetch", sarvam);
+    vi.setSystemTime(india("08:01"));
+    tick();
+    await vi.waitFor(() => expect(sarvam).toHaveBeenCalled());
+
+    const [url, init] = sarvam.mock.calls[0];
+    expect(url).toContain("/outbounds");
+    expect(JSON.stringify(JSON.parse(String(init?.body)))).toContain("+919811122233");
+    expect(db.calls.at(-1)).toMatchObject({ patientId, purpose: "dose", slot: "morning", channel: "sarvam_phone" });
+  });
+});
+
+describe("the speech routes, which spend the Sarvam key", () => {
+  const realKey = config.speech.apiKey;
+  afterEach(() => void (config.speech.apiKey = realKey));
+
+  it("refuse a recording that is too large, and a caller who asks too often", async () => {
+    const sarvam = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ transcript: "हाँ", language_code: "hi-IN" })));
+    enabled.sarvamSpeech = true;
+    config.speech.apiKey = "test-key";
+    vi.stubGlobal("fetch", sarvam);
+    const say = (headers: Record<string, string>, bytes: number) => app.request("/api/voice/stt?lang=hi", { method: "POST", headers: { "content-type": "audio/webm", ...headers }, body: new Uint8Array(bytes) });
+
+    expect((await say({ "x-forwarded-for": "203.0.113.7" }, 2_000_001)).status).toBe(413);
+    expect(sarvam).not.toHaveBeenCalled();
+
+    let last = 200;
+    for (let i = 0; i < 70 && last === 200; i++) last = (await say({ "x-forwarded-for": "203.0.113.8" }, 400)).status;
+    expect(last).toBe(429);
+    // another caller is not held back by the first
+    expect((await say({ "x-forwarded-for": "203.0.113.9" }, 400)).status).toBe(200);
   });
 });
