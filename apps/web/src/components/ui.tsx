@@ -1,3 +1,4 @@
+import { motion } from "framer-motion";
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { COLOUR_HEX, LANGUAGES, SLOTS, getPack, isColour, type ConfigView, type Cue, type LangCode, type Medicine, type Pack, type Slot } from "@dawa/core";
@@ -100,6 +101,8 @@ export function useLanguage() {
 /** The language switch. Each language is named in its own script, so its readers can find it. */
 export function LanguageSwitch() {
   const { lang, setLang } = useLanguage();
+  // Its own name for the pill: the counter's start screen shows a second switch, and each keeps its own.
+  const pill = useId();
   return (
     <div role="group" aria-label="Language" className="inline-flex shrink-0 rounded-full border border-ink/15 bg-white p-1">
       {LANGUAGES.map((code) => (
@@ -109,9 +112,11 @@ export function LanguageSwitch() {
           lang={code}
           aria-pressed={lang === code}
           onClick={() => setLang(code)}
-          className={`native min-h-9 rounded-full px-3.5 text-[0.9rem] font-[640] transition-colors ${lang === code ? "bg-teal text-white" : "text-ink/70 hover:text-ink"}`}
+          className={`native relative min-h-9 rounded-full px-3.5 text-[0.9rem] font-[640] transition-colors ${lang === code ? "text-white" : "text-ink/70 hover:text-ink"}`}
         >
-          {getPack(code).nativeName}
+          {/* the pill slides from one language to the other */}
+          {lang === code ? <motion.span layoutId={pill} aria-hidden="true" className="absolute inset-0 rounded-full bg-teal" transition={{ type: "spring", stiffness: 480, damping: 38 }} /> : null}
+          <span className="relative">{getPack(code).nativeName}</span>
         </button>
       ))}
     </div>
@@ -234,7 +239,15 @@ export function Shell({ children, wide = false }: { children: ReactNode; wide?: 
           </div>
         </div>
       </header>
-      <main className={`mx-auto px-4 pt-6 pb-20 sm:px-6 sm:pt-9 ${wide ? "max-w-[76rem]" : "max-w-[64rem]"}`}>{children}</main>
+      {/* Each page eases in. The movement is small and ends still, so nothing that sticks to the screen is thrown off. */}
+      <motion.main
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+        className={`mx-auto px-4 pt-6 pb-20 sm:px-6 sm:pt-9 ${wide ? "max-w-[76rem]" : "max-w-[64rem]"}`}
+      >
+        {children}
+      </motion.main>
     </div>
   );
 }
