@@ -24,6 +24,7 @@ import {
 import { config, enabled } from "./config";
 import { answer, callNow, completeRealCall, hangUp, heard, startCall, tick } from "./engine";
 import * as sarvam from "./sarvam";
+import * as voice from "./voice";
 import { SAMPLE_ID, activePlan, advanceClock, callById, clockInfo, db, dosesOn, local, now, openCall, patientById, save, seed, setClock } from "./store";
 
 /* The HTTP API. docs/CONTRACTS.md lists every route with an example. */
@@ -187,6 +188,8 @@ api.post("/plans", async (c) => {
   // The first call is a practice call: can he find each medicine from its description?
   startCall({ patient, purpose: "practice" });
   save();
+  // Its sentences, and those of every call after it, are made now, before anyone answers.
+  voice.prepare(voice.callSentencesOf(patient, plan), { first: true });
   return c.json({ patientId: patient.id, planId: plan.id });
 });
 
@@ -272,12 +275,11 @@ api.post("/demo/reset", (c) => {
   seed();
   delete db.meta.clockMs;
   tick();
+  voice.prepareAll();
   return c.json({ ok: true });
 });
 
 /* ---------- speech through Sarvam (optional) ---------- */
-
-const ttsDir = path.join(config.dataDir, "tts");
 
 /*
  * These two routes spend the Sarvam key, and anyone who can open the page can call them. So
@@ -298,17 +300,8 @@ api.post("/voice/tts", async (c) => {
   if (!text) throw new Error("No text to speak");
   if (!enabled.sarvamSpeech) throw new sarvam.NotConfigured("Sarvam speech");
   if (!voiceAllowed(c)) return slowDown(c);
-  const pack = getPack(body.lang);
   // Sentences repeat all day, so each one is paid for once and then served from disk.
-  const key = crypto.createHash("sha1").update([config.speech.ttsModel, sarvam.voice(), config.speech.ttsPace, pack.bcp47, text].join("|")).digest("hex");
-  const file = path.join(ttsDir, `${key}.wav`);
-  let audio: Buffer;
-  if (fs.existsSync(file)) audio = fs.readFileSync(file);
-  else {
-    audio = await sarvam.tts(text, pack.bcp47);
-    fs.mkdirSync(ttsDir, { recursive: true });
-    fs.writeFileSync(file, audio);
-  }
+  const audio = await voice.audio(text, body.lang);
   return c.body(new Uint8Array(audio), 200, { "content-type": "audio/wav", "cache-control": "private, max-age=86400" });
 });
 

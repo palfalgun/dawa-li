@@ -44,8 +44,8 @@ export const config = {
     ttsModel: env("SARVAM_TTS_MODEL") ?? "bulbul:v4-flash",
     /** One voice for every language. Left out, each language gets our own choice for the model (sarvam.ts). */
     ttsSpeaker: env("SARVAM_TTS_SPEAKER"),
-    /** 1 is the voice's own speed. The sentences are short, so they are not slowed down as well. */
-    ttsPace: Number(env("SARVAM_TTS_PACE") ?? 1),
+    /** The calling agent's pace (1 is the voice's own speed), so the pages and a real call sound the same. */
+    ttsPace: Number(env("SARVAM_TTS_PACE") ?? 1.1),
   },
 
   /** Sarvam Voice Agents: real phone calls. */

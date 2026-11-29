@@ -6,6 +6,7 @@ import { app, serveWeb } from "./app";
 import { config, enabled } from "./config";
 import { tick } from "./engine";
 import { load } from "./store";
+import { prepareAll } from "./voice";
 
 load();
 tick();
@@ -23,4 +24,6 @@ serve({ fetch: app.fetch, port: config.port, hostname: "0.0.0.0" }, (info) => {
   console.log(`  speech:       ${enabled.sarvamSpeech ? "Sarvam" : "browser (SARVAM_API_KEY not set)"}`);
   console.log(`  phone calls:  ${enabled.sarvamCalls ? "Sarvam Voice Agents" : "on-screen phone (Sarvam agent keys not set)"}`);
   if (!config.demoMode) console.log(`  pharmacy:     ${config.counterPin ? "asks for the PIN" : "open to anyone (COUNTER_PIN not set), so no real phone is rung"}`);
+  // Every sentence the calls and the pharmacy will need, made ahead in the calling agent's voice.
+  prepareAll();
 });
