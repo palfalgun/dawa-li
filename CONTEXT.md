@@ -5,8 +5,9 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 7:35 pm IST (a live counter can ask for a PIN, and without one no
-real phone is rung).
+Last updated: 29 Nov 2026, 10:15 pm IST (one language on screen at a time, with one switch
+for the whole app that opens in English; the page asks its questions in a modal, not in a
+browser pop-up. Both are on the `counter` branch.)
 
 ---
 
@@ -58,6 +59,11 @@ and the build rules.
 
 **From the evening of 29 Nov, Falgun's session builds both tracks.** The teammate has stopped
 building. The table still shows which files belong together and which are shared.
+
+**Late on 29 Nov the teammate's session made two changes on the `counter` branch**, after
+running the app: one language switch for the whole app (section 5.9) and a modal in place
+of the browser's pop-ups (section 9). They touch `ui.tsx`, `main.tsx` and all four pages,
+so merge `counter` into `main` before changing those files again.
 
 | Track | Owner | Owns these files |
 | --- | --- | --- |
@@ -129,10 +135,12 @@ The task list for each track is in section 8.
    and the plan is marked `confirmedBy: "family"`.
 6. A practice call goes to the patient's phone (section 5.4).
 
-The page speaks to the family in the **counter language** (Hindi or English, a switch at
-the top). That is separate from the patient's language, which is the language of the calls.
-A look or a purpose in the family's own words is spoken on the call as given, so the page
-listens for it in the patient's language.
+The page speaks to the family, and listens, in the **app's language** (Hindi or English,
+section 5.9). The start screen asks for it before Start, because the medicine giver has to
+speak that language: a counter set to English does not understand "subah ek goli". That is
+separate from the patient's language, which is the language of the calls. A look or a
+purpose in the family's own words is spoken on the call as given, so the page listens for
+it in the patient's language.
 
 Shorthand the parser understands: `1-0-1` means morning, afternoon, night, and each number
 is how many tablets (1 = take one, 0 = take none). `OD` once a day, `BD` twice a day,
@@ -255,13 +263,14 @@ have Flow built in depends on Wispr opening its API; until then Flow sits beside
    truthfully how.
 2. At the counter the Flow app is one more way to speak. The person puts the cursor in the
    page's text box and dictates; the page turns the words into doses, reads them back and
-   waits for "sahi hai", exactly as with its own microphone. Nothing depends on Flow: the
-   browser's listening, Sarvam and tapping all stay. The box is a plain text box of several
-   lines. Words that land in it several at once (dictated or pasted) are sent by the page
-   itself after about a second and a half, because nothing presses Send for a dictation
-   tool; typing still waits for Send. While the cursor is in the box the page's own
-   microphone stays off. No step has a number keypad, the phone number included, because
-   Flow's bubble hides in number boxes.
+   waits for "sahi hai", exactly as with its own microphone. The page reads the words in the
+   app's language, so Hindi or Hinglish dictation needs the app set to हिन्दी (section 5.9).
+   Nothing depends on Flow: the browser's listening, Sarvam and tapping all stay. The box is
+   a plain text box of several lines. Words that land in it several at once (dictated or
+   pasted) are sent by the page itself after about a second and a half, because nothing
+   presses Send for a dictation tool; typing still waits for Send. While the cursor is in
+   the box the page's own microphone stays off. No step has a number keypad, the phone
+   number included, because Flow's bubble hides in number boxes.
 3. Flow is used only where a person hears a read-back (safety rule 3). It is never used for
    the patient's answer on a call.
 4. The deck lists Flow as a third-party service with its risks: the app must be on the
@@ -276,6 +285,28 @@ now splits into medicines and 19 are asked again; none is read back wrongly. No 
 that was read correctly is asked again. The page was checked in Chrome with text put into
 the box the way a dictation tool puts it in. **It has not been tried with Flow itself.**
 
+### 5.9 One language on screen
+
+The app is shown in one language at a time, Hindi or English, chosen with one switch at the
+top right of every page (`LanguageSwitch`, `useLanguage` in `ui.tsx`). The browser remembers
+the choice. **It opens in English**, so that anyone who starts the app can read it.
+
+- **What follows it:** every sentence the product says or shows. The counter's questions
+  and read-backs, the answers to tap, the names of the medicines, the alerts, and what a
+  call says on the phone page and in the family's call log. Nothing is shown in two
+  languages at once any more.
+- **The counter speaks and listens in it.** For Hindi or Hinglish at the counter, dictated
+  or spoken, the app must be set to हिन्दी.
+- **What does not follow it:** a call is always spoken in the patient's language. With the
+  app in English the phone page says so, and shows what the call says in English. What
+  the patient answered is shown as it was heard. A tapped answer sends the patient's own
+  word ("हाँ"), whatever the button reads.
+- **Labels, buttons and hints stay in English** in both settings. Putting them into Hindi
+  is about 300 strings and needs a Hindi reader's review (section 10).
+- **The patient's name** is stored once, as the calls say it ("पापा"). The pages show the
+  six names the counter offers in the app's language (`PATIENT_LABELS`, `labelOf`), and put
+  the name into English inside an alert's English text.
+
 ## 6. How it is built
 
 One TypeScript project. One Docker container on one port. No database to install.
@@ -285,7 +316,7 @@ packages/core/      the brain: plain functions, no network, no browser. Shared b
   src/types.ts        data shapes and the retry rules
   src/api.ts          what the server sends to the pages
   src/packs/hi.ts     Hindi: every sentence said and every word listened for
-  src/packs/en.ts     English: same, and the English line shown under Hindi on screen
+  src/packs/en.ts     English: same, and what a Hindi call says when the app is set to English
   src/text.ts         folds Hindi spelling variants so matching is reliable
   src/parse.ts        medicine giver's words -> doses          (parseDose, splitMedicines, applyTimeAnswer)
   src/cues.ts         pehchaan                                 (CUE_OPTIONS, clashes, fitsBox, nextCount)
@@ -303,7 +334,8 @@ apps/server/        Hono server, bundled into one file
   test/api.test.ts    28 tests: a morning dose end to end with no keys; real calls with Sarvam stubbed; live mode
 apps/web/           React, Vite, Tailwind 4
   src/pages/          Home, Counter, Family, Phone (all built)
-  src/components/ui.tsx   Shell, Button, Chip, Said, MicButton, CueMark, MedicineCard
+  src/components/ui.tsx   Shell, Button, Chip, Said, MicButton, CueMark, MedicineCard,
+                          LanguageSwitch and useLanguage (section 5.9), useDialog (the modal)
   src/voice/speech.ts     speak() and listen(): Sarvam, or the browser, or captions only
   src/api.ts              every call to the server
 ```
@@ -485,6 +517,11 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       building, and the team. The pilot plan and the payers in it are a proposal.
       Video: a 3-minute script is written, and its whole run was checked as one take in
       Chrome with tapped and typed answers. The recording itself is still to do.
+      **29 Nov, night: the screens changed after that check** (C10, C11). The app now opens
+      in English, so a script that speaks or dictates Hindi at the counter must first choose
+      हिन्दी at the top right, and the answers to tap read "Yes", not "हाँ", until it does.
+      Run the script once more before recording. The README's steps and its three pictures
+      were brought in line.
 - [x] **P7 Live mode** (`DEMO_MODE=false`, section 6). Done 29 Nov: no sample patient or
       sample answers, demo routes refused, links that cannot be guessed, no list of
       patients, the real phone rung on schedule when the calling keys are set, limits on
@@ -540,6 +577,15 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       with a note; one that cannot be read is asked for again while the others wait. Words
       with no full stops and no "agli dawa" cannot be split: the page asks again.
 
+- [x] **C10 One language on screen** (`ui.tsx`, `main.tsx`, all four pages). Done 29 Nov,
+      on the `counter` branch: section 5.9. Checked in Chrome on a laptop-sized screen and
+      at 360 px, in both languages, with a scripted microphone: 90 checks. Not checked by
+      ear, and not on a real phone.
+- [x] **C11 Questions asked in a modal** (`useDialog` in `ui.tsx`, `Phone.tsx`,
+      `Counter.tsx`). Done 29 Nov, on the `counter` branch: "Reset the demo?", "Start
+      again?" and the counter PIN at save no longer use the browser's own pop-up. Checked
+      in Chrome at both sizes, in demo mode and in live mode with a PIN: 68 checks.
+
 ### Later
 
 - [ ] Recognising a medicine by a recorded name (after the doctor's opinion).
@@ -548,6 +594,18 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **29 Nov** The app shows one language at a time, chosen with one switch at the top right
+  of every page, and opens in English (section 5.9). Before, every sentence was shown in
+  Hindi with English under it, and only the counter had a switch. The teammate asked for
+  it after running the app: two texts everywhere made the screens hard to read.
+- **29 Nov** The counter's language is the app's language. Its start screen still asks for
+  it, because that choice decides what the page can understand.
+- **29 Nov** The page asks its own questions in a modal, never in the browser's pop-up.
+  "Start again?" stops the voice and the microphone while it is open, so a "yes" said
+  about starting again cannot be heard as the answer to "sahi hai?". After Cancel the
+  question is said again.
+- **29 Nov** On a phone the header takes two rows (name and language, then the links), so
+  it no longer stays on top while the page scrolls. On a wider screen it still does.
 - **29 Nov** A live counter can ask for a PIN (`COUNTER_PIN`), and in live mode a real phone
   is rung only when one is set. A saved plan makes the server call a number every day, so
   with a counter anyone can use, anyone could have made it ring a stranger. Demo mode
@@ -673,6 +731,14 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - The counter page's own final question ("... sab sahi hai?") still counts as a yes if a
   microphone hears it. Like the phone page, the counter page now waits a third of a second
   after its last word before it listens. Is that enough in a real room? Not checked by ear.
+- Should the app open in English or in Hindi? English was chosen so that every judge can
+  read the screens. A counter in real use would rather open in Hindi. It is one line
+  (`OPENS_IN` in `ui.tsx`).
+- Should the labels, buttons and hints be in Hindi too when the app is set to Hindi? About
+  300 strings, and a Hindi reader has to review them.
+- The patient's name is stored once, in the language of the calls. Should the plan carry it
+  in each language instead, so that no page has to look it up? That changes `patient.label`,
+  which the server and the calls use.
 - How long does Sarvam's KYC for a rented number take?
 - A medicine that is not daily is left out with "not understood" and a note on screen.
   Should it get a spoken sentence of its own in the packs? It needs Hindi wording both
