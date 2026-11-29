@@ -32,7 +32,7 @@ speaks and listens in it. A call is always spoken in the patient's own language.
 
 1. **The daily call.** Open <http://localhost:8080/phone/sample>. The clock is frozen at
    7:55 am. Press **8:00 am** and the on-screen keypad phone rings. Press **Answer**. It
-   names the strip and asks "दवा ले ली?" in Hindi, and the screen shows what it says. Say
+   names the strip and asks "क्या आपने दवा ले ली?" in Hindi, and the screen shows what it says. Say
    "haan", or tap **Yes**.
 2. **The other answers.** Press **Reset demo**, ring it again, and try **Stay silent**,
    "abhi nahi" or "chakkar aa raha hai". Silence is never a yes; "not yet" brings a second
@@ -56,8 +56,9 @@ Use Chrome or Edge on a laptop. Firefox can speak but cannot listen, so there yo
 1. **At the medicine counter, once a month.** A family member opens the page. The medicine
    giver explains each strip aloud. The page listens, the family marks each strip, the page
    reads the plan back, and it is saved only after "sahi hai".
-2. **At home, every day.** The patient's keypad phone rings at medicine time: "Ek lakeer
-   wale patte se ek goli, khane ke baad. Dawa le li?" He says "haan".
+2. **At home, every day.** The patient's keypad phone rings at medicine time, and a woman's
+   voice says: "Ek lakeer wale patte se ek goli leni hai, khane ke baad. Kya aapne dawa le
+   li?" He says "haan".
 3. **The family** sees today's doses and is told about a missed dose, a parent who feels
    unwell, and tablets that are running out.
 
@@ -134,7 +135,7 @@ opened for 15 minutes takes about a minute to wake.
 A working prototype, not a medical device, and not for use with real patients yet.
 
 - Built: the counter page, the on-screen phone, the family page, Hindi and English, demo
-  mode and live mode. 262 automated tests cover the dose rules, the answer sorter, the
+  mode and live mode. 277 automated tests cover the dose rules, the answer sorter, the
   counter conversation, the calls and the server. Every push starts the app with Docker
   and no keys.
 - Not done yet: a real call to a real keypad phone (the code is tested against a stand-in
