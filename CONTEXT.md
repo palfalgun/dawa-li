@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 1:46 pm IST (counter, family and phone pages all built and
-joined on the `calls` branch; real calls still wait for the Sarvam keys).
+Last updated: 29 Nov 2026, 2:38 pm IST (all three pages are on `main`; Sarvam speech tested
+with a real key; Docker start checked by CI; real calls still wait for their own agent).
 
 ---
 
@@ -321,7 +321,9 @@ agent runs the call; it does not decide whether a dose counts.
 **Cost** (Sarvam's pricing page, Nov 2026): ₹3.50 per started minute of call, plus ₹0.20
 per 30 seconds on a Sarvam number. A reminder under a minute is about ₹3.90.
 
-**Status: written from Sarvam's docs, not yet tested with real keys.** Checked again
+**Status: speech tested with a real key on 29 Nov; real calls not yet tested.** Sarvam's
+speech-to-text gives no confidence number, so the "unsure yes is asked again" rule only
+acts with the browser's own recogniser. Checked again
 against the docs on 28 Nov (speech, outbound call, webhook, attempts, transcript): every
 address, header and field name matches. Worth knowing from that read: the default voice is
 `shubh`; a call's result arrives with `status` `connected`, `no_answer`, `busy` or `failed`;
@@ -346,8 +348,12 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       Built 28 Nov. Every check in the brief passes in Chrome by tapping and with a
       scripted microphone, at 360 px and on a laptop. **Still to check by ear:** saying
       "haan" aloud, and that the page never answers its own question (section 10).
-- [ ] **P2 Sarvam speech:** put the key in `.env`, test `/api/voice/tts` and `/api/voice/stt`.
-      Waiting for the key. `sarvam.ts` matches the docs (section 7).
+- [x] **P2 Sarvam speech:** put the key in `.env`, test `/api/voice/tts` and `/api/voice/stt`.
+      Tested 29 Nov with a real key. Speaking works (about 2 s for the morning reminder,
+      then instant from the cache). Listening works on that audio in under a second:
+      "abhi nahi" and "chakkar aa raha hai" came back word for word and sorted correctly.
+      **Still to check in Chrome:** a real voice through the laptop microphone (the
+      browser sends WebM, the test sent WAV), and how the voice sounds.
 - [ ] **P3 Real call:** set up the agent (section 7), ring one real keypad phone.
       Ready and waiting for the agent keys: the server refuses a real call to the sample
       patient, the phone page has a "Ring the real phone" switch, and tests cover a real
@@ -356,7 +362,11 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       Docker is not installed on Falgun's laptop. Checked the same steps without it: a
       clean copy, `npm ci`, `npm run build`, then only `dist` started with no `.env`. The
       home page, the phone page and whole calls work. Docker itself still has to be run.
+      29 Nov: the CI `docker` job passed on `main` (`6fe7c82`): a fresh clone, no `.env`,
+      `docker compose up --build`, the main screen and `/api/config` answer. Still to do
+      once by hand on a laptop with Docker, opening the pages in Chrome.
 - [ ] **P5** README, the 3-minute video, the pitch deck.
+      README: a three-minute walkthrough and a keys table added 29 Nov. Video and deck open.
 
 ### Counter and family track (teammate)
 
@@ -437,6 +447,8 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
   counts as yes. If a microphone hears the call's own loudspeaker, the call answers
   itself. The on-screen phone never listens while it speaks and waits a third of a second
   after its last word. Is that enough on a real laptop? Should "li" alone count as yes?
+  Shown for real on 29 Nov: Sarvam heard the spoken morning reminder back as "... dawa
+  li", and the sorter read that as yes.
 - Does the Round 2 page say how builds are scored?
 - Can the second team member still be added? Round 1 said the team locks at first submission.
 - How long does Sarvam's KYC for a rented number take?
