@@ -36,7 +36,8 @@ interface Db {
 
 const empty = (): Db => ({ patients: [], plans: [], doses: [], calls: [], alerts: [], meta: { refillWarned: [] } });
 
-const file = path.join(config.dataDir, "db.json");
+// Live plans are kept apart from the demo's data, so switching modes, or "Reset demo", can never touch them.
+const file = path.join(config.dataDir, config.demoMode ? "db.json" : "live.json");
 export let db: Db = empty();
 
 let saveTimer: NodeJS.Timeout | null = null;
