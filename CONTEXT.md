@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 7:31 pm IST (a refill warning now goes away when a new plan is
-recorded; the README has pictures of the three pages).
+Last updated: 29 Nov 2026, 7:35 pm IST (a live counter can ask for a PIN, and without one no
+real phone is rung).
 
 ---
 
@@ -300,7 +300,7 @@ apps/server/        Hono server, bundled into one file
   src/engine.ts       runs calls and the schedule; real calls through Sarvam
   src/sarvam.ts       everything that talks to Sarvam
   src/app.ts          the HTTP API, and serving the built pages
-  test/api.test.ts    24 tests: a morning dose end to end with no keys; real calls with Sarvam stubbed; live mode
+  test/api.test.ts    28 tests: a morning dose end to end with no keys; real calls with Sarvam stubbed; live mode
 apps/web/           React, Vite, Tailwind 4
   src/pages/          Home, Counter, Family, Phone (all built)
   src/components/ui.tsx   Shell, Button, Chip, Said, MicButton, CueMark, MedicineCard
@@ -341,8 +341,9 @@ apps/web/           React, Vite, Tailwind 4
 | --- | --- |
 | `GET /config` | Which services are on, languages, the clock |
 | `GET /patients`, `GET /patients/:id` | List (demo mode only: live, the list is empty), and one patient with plan, today's doses (of the plan in force only), alerts, calls |
-| `POST /plans` | Save a confirmed plan (body: the JSON above). Starts the practice call |
-| `POST /patients/:id/calls` | Call now: `{ purpose: "dose" or "practice", slot, channel }`. A real call (`channel: "sarvam_phone"`) is refused for the sample patient (403 `sample_patient`) and for a practice call (400 `dose_calls_only`) |
+| `POST /plans` | Save a confirmed plan (body: the JSON above). Starts the practice call. Live, with a counter PIN set, it needs the header `x-counter-pin` (401 `pin_required` without) |
+| `POST /counter/unlock` | Checks the counter PIN in the header `x-counter-pin`, before the conversation starts. Ten tries a minute for each caller |
+| `POST /patients/:id/calls` | Call now: `{ purpose: "dose" or "practice", slot, channel }`. A real call (`channel: "sarvam_phone"`) is refused for the sample patient (403 `sample_patient`), for a practice call (400 `dose_calls_only`), and in live mode with no counter PIN (403 `counter_pin_needed`) |
 | `GET /patients/:id/incoming` | The on-screen phone asks: is a call ringing? |
 | `POST /calls/:id/answer` | Pick up. Returns what to say and whether to listen |
 | `POST /calls/:id/heard` | `{ text, confidence }`, or `text: null` for silence. Returns the next step |
@@ -365,14 +366,17 @@ With `DEMO_MODE=false` the app runs as it would for real, and nothing in it is m
 - There is no list of patients. A family reaches its plan only by its own link, and the id
   in that link cannot be guessed (`newId`). The browser that recorded a plan remembers it,
   so its menu leads back to it.
-- At medicine time the patient's own phone rings, when the Sarvam calling keys are set.
-  Without them it is the phone on the screen. The practice call stays on the screen.
+- With `COUNTER_PIN` set, the counter asks for that PIN before anyone can record a plan,
+  and the server refuses a plan without it. The page keeps the PIN for the browser tab only.
+- At medicine time the patient's own phone rings, when the Sarvam calling keys and a
+  counter PIN are both set. Without either it is the phone on the screen: a counter that
+  anyone can use never rings a real phone. The practice call stays on the screen.
 - Live plans are kept in their own file (`live.json` in the data folder), apart from the
   demo's `db.json`, so switching modes or "Reset demo" can never touch them.
 
 It needs HTTPS in front of it: a phone's browser gives a page its microphone only on an
-`https` address (or on `localhost`). It is still a prototype: there is no sign-in, and the
-data is one file.
+`https` address (or on `localhost`). It is still a prototype: one shared PIN is the only
+sign-in, and the data is one file.
 
 **The speech routes spend the Sarvam key**, and anyone who can open the page can call them.
 Each caller gets 60 requests a minute, a sentence is at most 600 letters and a recording
@@ -438,7 +442,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 ### Done
 
 - [x] Brain: parser, answer sorter, call flow, practice call, Hindi and English packs. 102 tests.
-- [x] Server: storage, demo clock, schedule, retries, alerts, API. 24 tests with no keys.
+- [x] Server: storage, demo clock, schedule, retries, alerts, API. 28 tests with no keys.
 - [x] Sarvam connectors: speech and real calls (untested).
 - [x] Web: design, shared components, speech module, home page.
 - [x] Docker: `Dockerfile`, `docker-compose.yml`, `.env.example`. The bundle runs alone.
@@ -485,7 +489,9 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       sample answers, demo routes refused, links that cannot be guessed, no list of
       patients, the real phone rung on schedule when the calling keys are set, limits on
       the speech routes. Checked in Chrome end to end by typing and dictating, with no
-      keys. Not done: hosting it on an `https` address, which needs an account with a host.
+      keys. Later that day: a counter PIN (`COUNTER_PIN`), checked in Chrome on a
+      phone-sized screen. Not done: hosting it on an `https` address, which needs an
+      account with a host.
 - [ ] **P8 Live link** (optional, a small bonus). `render.yaml` deploys the demo to Render's
       free plan in demo mode with no keys: open the link in the README, sign in, confirm.
       Then set the repository variable `LIVE_URL` to the address, and
@@ -542,6 +548,10 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **29 Nov** A live counter can ask for a PIN (`COUNTER_PIN`), and in live mode a real phone
+  is rung only when one is set. A saved plan makes the server call a number every day, so
+  with a counter anyone can use, anyone could have made it ring a stranger. Demo mode
+  ignores the PIN: it rings only the screen.
 - **29 Nov** "The tablets are running out" belongs to the plan it is about. When a new plan
   is recorded for the patient, the family no longer sees the old plan's warning. Before,
   a family that had just collected a new month of tablets was still told they were
@@ -657,8 +667,9 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - Will the organisers give teams Flow API keys for the finale?
 - The live link: the plan is Render's free plan, in demo mode with no keys (section 8, P8),
   so nobody can spend a key there. Falgun has not confirmed the host yet.
-- Live mode has no sign-in. Who may record a plan, and how does a family prove a link is
-  theirs, before this is used with real patients?
+- Live mode has one shared counter PIN and no sign-in for each person. How does a family
+  prove a link is theirs, and who at a hospital holds the PIN, before this is used with
+  real patients?
 - The counter page's own final question ("... sab sahi hai?") still counts as a yes if a
   microphone hears it. Like the phone page, the counter page now waits a third of a second
   after its last word before it listens. Is that enough in a real room? Not checked by ear.
@@ -700,7 +711,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 ```bash
 npm install          # once
 npm run dev          # server on :8080 and pages on :5173, both reloading
-npm test             # 239 tests
+npm test             # 243 tests
 npm run typecheck
 npm run build        # dist/server.mjs and dist/public
 npm start            # run the build on :8080
