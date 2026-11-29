@@ -2,7 +2,34 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { PatientSummary } from "@dawa/core";
 import { api } from "../api";
-import { Icon, ServicePills, Shell, usePatientLinks } from "../components/ui";
+import { Icon, ServicePills, Shell, useConfig, usePatientLinks } from "../components/ui";
+
+/** For someone who has just started the app and has a minute. Demo mode only: it leans on the sample patient. */
+const TRY = [
+  {
+    to: "/phone/sample",
+    title: "Hear the call",
+    body: (
+      <>
+        Open the patient's phone, press <b>8:00 am</b>, then <b>Answer</b>. Say "haan", or tap <b className="native">हाँ</b>.
+      </>
+    ),
+  },
+  {
+    to: "/counter",
+    title: "Record a plan",
+    body: (
+      <>
+        Press <b>Start</b>. Speak, or tap <b>Try a sample</b> at each step. At the medicine step you can dictate the whole prescription into the text box with Wispr Flow.
+      </>
+    ),
+  },
+  {
+    to: "/family/sample",
+    title: "See the family's view",
+    body: <>Today's doses, the alerts, the tablets that should be left, and what was said on each call.</>,
+  },
+];
 
 const DOORS = [
   {
@@ -39,6 +66,7 @@ export function Home() {
   const others = patients.filter((p) => p.id !== "sample");
   // Demo mode shows the sample patient. Live, the doors lead to the plan this browser recorded, once there is one.
   const patient = usePatientLinks();
+  const { config } = useConfig();
   const doors = DOORS.map((d) => (d.to === "/counter" ? d : patient ? { ...d, to: d.to.replace("sample", patient) } : { ...d, to: "/counter", cta: "Record a plan first" }));
 
   return (
@@ -77,10 +105,32 @@ export function Home() {
         ))}
       </section>
 
+      {config?.demoMode ? (
+        <section className="mt-8 rounded-card border border-line bg-white p-6">
+          <h2 className="text-[1.05rem] font-[700]">Try it in a minute</h2>
+          <p className="mt-1 text-[0.93rem] text-muted">No microphone is needed: every question can also be answered by tapping.</p>
+          <ol className="mt-4 grid gap-x-6 gap-y-4 md:grid-cols-3">
+            {TRY.map((step, i) => (
+              <li key={step.to} className="flex gap-3">
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-teal-soft text-[0.86rem] font-[720] text-teal-deep">{i + 1}</span>
+                <p className="min-w-0 text-[0.95rem] leading-relaxed text-muted">
+                  <Link to={step.to} className="font-[680] text-teal-deep underline decoration-teal/30 underline-offset-4 hover:decoration-teal">
+                    {step.title}
+                  </Link>
+                  . <span className="[&_b]:font-[650] [&_b]:text-ink">{step.body}</span>
+                </p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+
       <section className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <div className="rounded-card border border-line bg-white p-6">
           <h2 className="text-[1.05rem] font-[700]">What is switched on</h2>
-          <p className="mt-1 text-[0.93rem] text-muted">Everything works with no keys. Add Sarvam keys to .env for Indian-language speech and real phone calls.</p>
+          <p className="mt-1 text-[0.93rem] text-muted">
+            Everything works with no keys. Wispr Flow needs none either: it types what is said into the counter's text box. Add Sarvam keys to .env for Indian-language speech and real phone calls.
+          </p>
           <div className="mt-4">
             <ServicePills />
           </div>
