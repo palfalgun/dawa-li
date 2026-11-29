@@ -246,6 +246,9 @@ export function tick() {
 
 const pollTimers = new Map<string, NodeJS.Timeout>();
 
+/** What Sarvam reports for a call nobody picked up. Any other status may be a phone that is still ringing. */
+const NOT_PICKED_UP = new Set(["no_answer", "busy", "failed"]);
+
 async function placeRealCall(call: CallRecord) {
   try {
     const { ctx, patient } = context(call);
@@ -275,10 +278,13 @@ function pollRealCall(callId: string, tries: number) {
     try {
       const attempt = await sarvam.findAttempt(call.externalId);
       const status = attempt?.connectivity_status?.toLowerCase();
-      if (attempt && status && status !== "connected") return void completeRealCall(call.id, { connected: false });
+      if (status && NOT_PICKED_UP.has(status)) return void completeRealCall(call.id, { connected: false });
       if (attempt?.interaction_id && attempt.end_datetime) {
         const messages = await sarvam.transcript(attempt.interaction_id);
-        return void completeRealCall(call.id, { connected: true, turns: messages.map((m) => ({ who: m.role === "user" ? "patient" : "system", text: m.content })) });
+        // Sarvam answers with an empty list until the transcript is ready. Judging that would
+        // count a call we have not read yet as "no clear answer", so ask again instead.
+        if (messages.length)
+          return void completeRealCall(call.id, { connected: true, turns: messages.map((m) => ({ who: m.role === "user" ? "patient" : "system", text: m.content })) });
       }
     } catch (err) {
       console.error("Sarvam poll failed:", (err as Error).message);

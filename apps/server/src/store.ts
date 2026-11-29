@@ -141,12 +141,15 @@ const med = (cue: Medicine["cue"], doses: [number, number, number], food: Medici
   heard,
 });
 
+/** The sample patient's id. His phone number is made up, so a real call must never go to it. */
+export const SAMPLE_ID = "sample";
+
 /** One sample patient, so the first screen is never empty. */
 export function seed() {
   db = empty();
   const today = local().date;
   const patient: Patient = {
-    id: "sample",
+    id: SAMPLE_ID,
     label: "पापा",
     phone: "9876543210",
     language: "hi",

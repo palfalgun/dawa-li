@@ -24,7 +24,7 @@ import {
 import { config, enabled } from "./config";
 import { answer, callNow, completeRealCall, hangUp, heard, startCall, tick } from "./engine";
 import * as sarvam from "./sarvam";
-import { activePlan, advanceClock, callById, clockInfo, db, dosesOn, local, now, openCall, patientById, save, seed, setClock } from "./store";
+import { SAMPLE_ID, activePlan, advanceClock, callById, clockInfo, db, dosesOn, local, now, openCall, patientById, save, seed, setClock } from "./store";
 
 /* The HTTP API. docs/CONTRACTS.md lists every route with an example. */
 
@@ -73,7 +73,9 @@ function viewOf(patient: Patient): PatientView {
   return {
     patient,
     plan,
-    today: { date: here.date, doses: dosesOn(patient.id, here.date) },
+    // Only the plan in force. When a plan is recorded again, the doses of the plan it replaced
+    // stay behind, and the family page would show those instead of what was said today.
+    today: { date: here.date, doses: dosesOn(patient.id, here.date).filter((d) => d.planId === plan?.id) },
     supply: plan ? supply(plan, here.date) : null,
     alerts: db.alerts.filter((a) => a.patientId === patient.id).reverse(),
     calls: db.calls.filter((call) => call.patientId === patient.id).slice(-12).reverse(),
@@ -149,9 +151,22 @@ api.post("/plans", async (c) => {
 /* ---------- calls ---------- */
 
 api.post("/patients/:id/calls", async (c) => {
+  const id = c.req.param("id");
   const body = (await c.req.json().catch(() => ({}))) as { purpose?: "dose" | "practice"; slot?: Slot; channel?: "simulator" | "sarvam_phone" };
-  if (body.channel === "sarvam_phone" && !enabled.sarvamCalls) throw new sarvam.NotConfigured("Sarvam calls");
-  return c.json(callNow(c.req.param("id"), body.purpose ?? "dose", body.slot, body.channel));
+  if (body.channel === "sarvam_phone") {
+    // The sample patient's number is made up and may belong to a stranger. It is never rung, keys or no keys.
+    if (id === SAMPLE_ID)
+      return c.json(
+        { error: "sample_patient", message: "The sample patient's phone number is made up, so it is never rung. Record a plan at the counter with your own number to try a real call." },
+        403,
+      );
+    // The phone agent is set up for a dose call only. On a practice call it would stop after the
+    // first "haan", and our rules would then tell the family he could not find his medicines.
+    if (body.purpose === "practice")
+      return c.json({ error: "dose_calls_only", message: "A practice call cannot go to a real phone yet. It runs on the on-screen phone." }, 400);
+    if (!enabled.sarvamCalls) throw new sarvam.NotConfigured("Sarvam calls");
+  }
+  return c.json(callNow(id, body.purpose ?? "dose", body.slot, body.channel));
 });
 
 /** The on-screen phone asks this every second or two: is a call coming in? */

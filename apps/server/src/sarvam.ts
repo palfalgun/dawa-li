@@ -51,7 +51,8 @@ export async function tts(text: string, bcp47: string): Promise<Buffer> {
 export async function stt(audio: ArrayBuffer, contentType: string, bcp47: string): Promise<{ text: string; language?: string }> {
   if (!enabled.sarvamSpeech) throw new NotConfigured("Sarvam speech");
   const form = new FormData();
-  const ext = contentType.includes("wav") ? "wav" : contentType.includes("mp") ? "mp3" : contentType.includes("ogg") ? "ogg" : "webm";
+  // Chrome records WebM, Safari records MP4. The name tells Sarvam which one it has been sent.
+  const ext = /wav/.test(contentType) ? "wav" : /mp4|m4a|aac/.test(contentType) ? "m4a" : /mpeg|mp3/.test(contentType) ? "mp3" : /ogg/.test(contentType) ? "ogg" : "webm";
   form.append("file", new Blob([audio], { type: contentType || "audio/webm" }), `speech.${ext}`);
   form.append("model", config.speech.sttModel);
   form.append("language_code", bcp47);

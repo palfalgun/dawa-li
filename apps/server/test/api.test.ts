@@ -1,9 +1,16 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CallRecord, CallStepView, ConfigView, PatientView, PlanInput } from "@dawa/core";
 import { app } from "../src/app";
+import { config, enabled } from "../src/config";
 import { db, seed, setPersist } from "../src/store";
 
 setPersist(false);
+
+// A laptop may have real keys in .env. These tests still run as a fresh clone does: no keys,
+// the demo clock, and no way out to the network, so a test can never ring a phone or spend credits.
+const offline = vi.fn(async (): Promise<Response> => {
+  throw new Error("A test tried to reach the network");
+});
 
 const get = async <T>(url: string) => (await app.request(url)).json() as Promise<T>;
 const post = async <T>(url: string, body?: unknown) => {
@@ -21,9 +28,15 @@ const plan: PlanInput = {
 };
 
 beforeEach(() => {
+  Object.assign(config, { demoMode: true, tzOffsetMin: 330, publicUrl: undefined });
+  Object.assign(enabled, { sarvamSpeech: false, sarvamCalls: false });
+  offline.mockClear();
+  vi.stubGlobal("fetch", offline);
   seed();
   delete db.meta.clockMs;
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("with no keys set", () => {
   it("starts, and says which optional services are off", async () => {
@@ -126,6 +139,28 @@ describe("a plan from the counter", () => {
     expect((await get<PatientView>(`/api/patients/${id}`)).patient.practiceDone).toBe(true);
   });
 
+  it("recorded again for the same patient, today's doses are the new plan's only", async () => {
+    await get("/api/patients/sample"); // the sample plan's doses for today now exist
+    const saved = await post<{ patientId: string }>("/api/plans", { ...plan, patient: { ...plan.patient, phone: "98765 43210" } });
+    expect(saved.body.patientId).toBe("sample");
+    const practice = (await get<{ call: CallRecord }>("/api/patients/sample/incoming")).call;
+    await post(`/api/calls/${practice.id}/hangup`);
+
+    await post("/api/demo/clock", { set: "08:00" });
+    const { call } = await get<{ call: CallRecord }>("/api/patients/sample/incoming");
+    await post(`/api/calls/${call.id}/answer`);
+    await post(`/api/calls/${call.id}/heard`, { text: "हाँ" });
+
+    // The family page reads one dose per time of day. A dose left over from the plan that
+    // was replaced would show this morning as "not yet" although he said yes.
+    const view = await get<PatientView>("/api/patients/sample");
+    expect(view.today.doses.map((d) => [d.slot, d.status])).toEqual([
+      ["morning", "said_yes"],
+      ["night", "pending"],
+    ]);
+    expect(view.today.doses.every((d) => d.planId === view.plan?.id)).toBe(true);
+  });
+
   it("refuses two medicines with the same description", async () => {
     const bad = { ...plan, medicines: [plan.medicines[0], { ...plan.medicines[1], cue: { kind: "colour" as const, value: "red" } }] };
     const res = await post<{ message: string }>("/api/plans", bad);
@@ -136,5 +171,106 @@ describe("a plan from the counter", () => {
   it("refuses a phone number that is not 10 digits", async () => {
     const res = await post("/api/plans", { ...plan, patient: { ...plan.patient, phone: "12345" } });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("a real phone call", () => {
+  const realCall = { purpose: "dose", slot: "morning", channel: "sarvam_phone" };
+  const counterPatient = async () => (await post<{ patientId: string }>("/api/plans", plan)).body.patientId;
+
+  it("answers 'key not set' when the Sarvam agent keys are missing", async () => {
+    const res = await post<{ error: string }>(`/api/patients/${await counterPatient()}/calls`, realCall);
+    expect(res.status).toBe(501);
+    expect(res.body.error).toBe("key_not_set");
+  });
+
+  describe("with the Sarvam agent keys set", () => {
+    const sarvam = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ attempt_id: "att_1" })));
+    const realAgent = { ...config.agent };
+
+    beforeEach(() => {
+      enabled.sarvamCalls = true;
+      Object.assign(config.agent, { apiKey: "test-key", orgId: "org", workspaceId: "ws", appId: "app", appVersion: 3, connectionId: "conn", agentPhone: "+911100000000" });
+      config.publicUrl = "https://dawa.test";
+      sarvam.mockClear();
+      vi.stubGlobal("fetch", sarvam);
+    });
+
+    afterEach(() => void Object.assign(config.agent, realAgent));
+
+    it("never goes to the sample patient, whose number is made up", async () => {
+      const res = await post<{ error: string; message: string }>("/api/patients/sample/calls", realCall);
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe("sample_patient");
+      expect(res.body.message).toContain("made up");
+      expect(sarvam).not.toHaveBeenCalled();
+      expect((await get<{ call: CallRecord | null }>("/api/patients/sample/incoming")).call).toBeNull();
+    });
+
+    it("is a dose call only: a practice call stays on the on-screen phone", async () => {
+      const id = await counterPatient();
+      const res = await post<{ error: string }>(`/api/patients/${id}/calls`, { purpose: "practice", channel: "sarvam_phone" });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe("dose_calls_only");
+      expect(sarvam).not.toHaveBeenCalled();
+      // the practice call that saving the plan started is still ringing on the on-screen phone
+      expect((await get<{ call: CallRecord }>(`/api/patients/${id}/incoming`)).call).toMatchObject({ purpose: "practice", channel: "simulator", status: "ringing" });
+    });
+
+    it("gives the agent our fixed sentences, and our own rules judge what the patient said", async () => {
+      const id = await counterPatient();
+      const call = (await post<CallRecord>(`/api/patients/${id}/calls`, realCall)).body;
+      expect(call).toMatchObject({ channel: "sarvam_phone", purpose: "dose", slot: "morning" });
+      await vi.waitFor(async () => expect((await get<CallRecord>(`/api/calls/${call.id}`)).externalId).toBe("att_1"));
+
+      expect(sarvam).toHaveBeenCalledTimes(1);
+      const [url, init] = sarvam.mock.calls[0];
+      expect(url).toBe("https://apps.sarvam.ai/api/outbounds/v1/orgs/org/workspaces/ws/outbounds");
+      expect(new Headers(init?.headers).get("x-api-key")).toBe("test-key");
+      const sent = JSON.parse(String(init?.body));
+      expect(sent.user_config.user_phone_number).toBe("+919811122233");
+      expect(sent.app_config).toMatchObject({
+        app_id: "app",
+        app_version: 3,
+        connection_config: { connection_id: "conn", agent_phone_number: "+911100000000" },
+        app_overrides: {
+          initial_language_name: "Hindi",
+          initial_bot_message:
+            "नमस्ते। मैं दवा याद दिलाने वाला कंप्यूटर सहायक हूँ। आपके परिवार ने मुझे लगाया है। सुबह के आठ बजे हैं। लाल निशान वाले पत्ते से एक गोली, खाने के बाद। दवा ली?",
+        },
+      });
+      expect(sent.app_config.agent_variables).toEqual({
+        reply_yes: "बहुत अच्छा। धन्यवाद।",
+        reply_later: "ठीक है। आधे घंटे में फिर फ़ोन आएगा।",
+        reply_repeat: "फिर से सुनिए। सुबह के आठ बजे हैं। लाल निशान वाले पत्ते से एक गोली, खाने के बाद। दवा ली?",
+        reply_unwell: "आपके परिवार को ख़बर दी जा रही है। डॉक्टर को दिखाइए।",
+        reply_unclear: "दवा ले ली हो तो हाँ बोलिए।",
+        reply_give_up: "ठीक है। थोड़ी देर में फिर फ़ोन आएगा।",
+      });
+      expect(sent.webhook_config).toEqual({ url: "https://dawa.test/api/hooks/sarvam", metadata: { call_id: call.id } });
+
+      // Sarvam reports the call as connected. Whether the dose counts is still ours to decide.
+      await post("/api/hooks/sarvam", {
+        status: "connected",
+        webhook_config: { url: "https://dawa.test/api/hooks/sarvam", metadata: { call_id: call.id } },
+        interaction_transcript: [
+          { role: "agent", en_text: "Hello. It is 8 in the morning. Did you take your medicine?" },
+          { role: "user", en_text: "Yes, I will take it in a while" },
+        ],
+      });
+      const view = await get<PatientView>(`/api/patients/${id}`);
+      expect(view.calls[0]).toMatchObject({ id: call.id, status: "ended", outcome: "later" });
+      expect(view.today.doses.find((d) => d.slot === "morning")).toMatchObject({ status: "later", laterCount: 1 });
+    });
+
+    it("a call nobody picks up is a failed try, never a yes", async () => {
+      const id = await counterPatient();
+      const call = (await post<CallRecord>(`/api/patients/${id}/calls`, realCall)).body;
+      await vi.waitFor(async () => expect((await get<CallRecord>(`/api/calls/${call.id}`)).externalId).toBe("att_1"));
+      await post("/api/hooks/sarvam", { status: "no_answer", webhook_config: { metadata: { call_id: call.id } }, interaction_transcript: null });
+      const view = await get<PatientView>(`/api/patients/${id}`);
+      expect(view.calls[0]).toMatchObject({ id: call.id, status: "ended", outcome: "no_answer" });
+      expect(view.today.doses.find((d) => d.slot === "morning")).toMatchObject({ status: "pending", failedTries: 1 });
+    });
   });
 });
