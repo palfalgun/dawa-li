@@ -77,16 +77,6 @@ export function findKey<K extends string>(text: string, table: Record<K, readonl
   return best;
 }
 
-/** The digits of a phone number said aloud or typed: "98765 43210", or digit words. */
-export function digitsOnly(input: string, digitWords?: Record<string, number>): string {
-  let out = "";
-  for (const w of words(input)) {
-    if (/^\d+$/.test(w)) out += w;
-    else if (digitWords && w in digitWords) out += String(digitWords[w]);
-  }
-  return out;
-}
-
 /**
  * Ids that sort by creation time and cannot be guessed. A patient's id is in the link to the
  * family's page and to the phone page, and that link is all that protects them.

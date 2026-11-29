@@ -1,6 +1,7 @@
 export * from "./types";
 export * from "./api";
 export * from "./text";
+export * from "./phone";
 export * from "./packs";
 export * from "./parse";
 export * from "./cues";

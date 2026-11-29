@@ -58,6 +58,8 @@ export interface Pack {
   /** Sentences for the counter page. */
   counter: {
     askPhone: string;
+    /** Only part of the number was heard: says those digits back and asks for the rest. */
+    phoneSoFar(digits: string): string;
     confirmPhone(digits: string): string;
     askLanguage: string;
     askPehchaan: string;
@@ -105,6 +107,8 @@ export interface Pack {
     noMore: string[];
     slots: Record<Slot, string[]>;
     numbers: Record<string, number>;
+    /** How a phone number is said: digit words, "double" and "triple", and round tens. */
+    phone: { digits: Record<string, number>; repeats: Record<string, number>; pairs: Record<string, number> };
     food: { before: string[]; after: string[] };
     /** "baar", "times": the word after a number that makes it a frequency. */
     times: string[];

@@ -102,6 +102,7 @@ export const en: Pack = {
 
   counter: {
     askPhone: "Say the patient's mobile number.",
+    phoneSoFar: (digits) => `${digits.split("").join(" ")}. Go on.`,
     confirmPhone: (digits) => `${digits.split("").join(" ")}. Is that right?`,
     askLanguage: "Which language does the patient speak?",
     askPehchaan: "How does the patient recognise medicines?",
@@ -181,6 +182,7 @@ export const en: Pack = {
       night: ["night", "evening", "bedtime", "dinner", "pm"],
     },
     // English number words, plus the Hindi ones a medicine giver mixes in.
+    phone: hi.hear.phone,
     numbers: { ...hi.hear.numbers },
     food: {
       after: ["after food", "after meal", "after meals", "after eating", "after breakfast", "after dinner", "after lunch", "khane ke baad", "after a meal"],

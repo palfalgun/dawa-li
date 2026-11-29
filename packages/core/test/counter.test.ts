@@ -119,16 +119,79 @@ describe("the counter conversation, Hindi", () => {
 });
 
 describe("the patient's number", () => {
-  it("asks again for fewer than ten digits, and keeps the last ten of more", () => {
-    const short = run(counterStart(), ["98765"]);
-    expect(short.step).toBe("phone");
-    expect(says(short)).toEqual(["समझ नहीं आया। फिर से बोलिए।", "मरीज़ का मोबाइल नंबर बोलिए।"]);
+  it("takes the whole number in one go, with or without +91 or a 0 in front", () => {
+    expect(run(counterStart(), ["98765 43210"])).toMatchObject({ step: "phoneConfirm", phone: "9876543210", phonePart: "" });
     expect(run(counterStart(), ["+91 98765-43210"]).phone).toBe("9876543210");
+    expect(run(counterStart(), ["098765 43210"]).phone).toBe("9876543210");
+    expect(run(counterStart(), ["मेरा नंबर है 9876543210।"]).phone).toBe("9876543210");
+  });
+
+  it("keeps the digits of a number said in two halves, says them back and listens for the rest", () => {
+    const half = run(counterStart(), ["98765"]);
+    expect(half).toMatchObject({ step: "phone", phonePart: "98765", phone: "", listen: true });
+    expect(says(half)).toEqual(["9 8 7 6 5। आगे बोलिए।"]);
+    const whole = run(half, ["43210"]);
+    expect(whole).toMatchObject({ step: "phoneConfirm", phone: "9876543210", phonePart: "" });
+    expect(says(whole)).toEqual(["9 8 7 6 5 4 3 2 1 0। सही है?"]);
+  });
+
+  it("takes a number that comes in several small pieces", () => {
+    expect(run(counterStart(), ["987", "65", "4321", "0"])).toMatchObject({ step: "phoneConfirm", phone: "9876543210" });
+  });
+
+  it("lets the whole number, said again, take the place of a part heard before", () => {
+    expect(run(counterStart(), ["987", "98765 43210"])).toMatchObject({ step: "phoneConfirm", phone: "9876543210" });
+  });
+
+  it("does not add the same digits twice when a part is repeated", () => {
+    const s = run(counterStart(), ["98765", "98765"]);
+    expect(s).toMatchObject({ step: "phone", phonePart: "98765" });
+    expect(says(s)).toEqual(["9 8 7 6 5। आगे बोलिए।"]);
+  });
+
+  it("drops the digits heard so far on 'galat', and starts again from digits said with it", () => {
+    const dropped = run(counterStart(), ["98765", "गलत"]);
+    expect(dropped).toMatchObject({ step: "phone", phonePart: "" });
+    expect(says(dropped)).toEqual(["मरीज़ का मोबाइल नंबर बोलिए।"]);
+    expect(run(counterStart(), ["98765", "नहीं, 91234"])).toMatchObject({ step: "phone", phonePart: "91234" });
+  });
+
+  it("never cuts a number to fit: too many digits are asked for again from the start", () => {
+    for (const answers of [["98765 432100"], ["98765", "432109"]]) {
+      const s = run(counterStart(), answers);
+      expect(s).toMatchObject({ step: "phone", phone: "", phonePart: "" });
+      expect(says(s)).toEqual(["समझ नहीं आया। फिर से बोलिए।", "मरीज़ का मोबाइल नंबर बोलिए।"]);
+    }
+  });
+
+  it("asks again when no digit was heard, and keeps what it has", () => {
+    const none = run(run(counterStart(), ["98765"]), ["रुकिए ज़रा"]);
+    expect(none).toMatchObject({ step: "phone", phonePart: "98765" });
+    expect(says(none)).toEqual(["समझ नहीं आया। फिर से बोलिए।", "9 8 7 6 5। आगे बोलिए।"]);
+  });
+
+  it("reads a number said in words, in Hindi, in English and in English written in Hindi letters", () => {
+    const number = (said: string) => run(counterStart(), [said]).phone;
+    expect(number("नौ आठ सात छह पाँच चार तीन दो एक शून्य")).toBe("9876543210");
+    expect(number("nau aath saat chhe paanch chaar teen do ek zero")).toBe("9876543210");
+    expect(number("nine eight seven six five four three two one zero")).toBe("9876543210");
+    expect(number("नाइन एट सेवन सिक्स फ़ाइव फ़ोर थ्री टू वन ज़ीरो")).toBe("9876543210");
+    expect(number("My number is nine eight seven six five four three two one oh.")).toBe("9876543210");
+  });
+
+  it("reads 'double' and 'triple', and a number said in pairs", () => {
+    const number = (said: string) => run(counterStart(), [said]).phone;
+    expect(number("nine eight double seven five four three two one zero")).toBe("9877543210");
+    expect(number("नौ आठ डबल सात पाँच चार तीन दो एक शून्य")).toBe("9877543210");
+    expect(number("triple nine eight seven six five four three two")).toBe("9998765432");
+    expect(number("98 double 7 54 32 10")).toBe("9877543210");
+    expect(number("ninety eight seventy six fifty four thirty two ten")).toBe("9876543210");
+    expect(number("ninety eight, seventy, sixty five, forty three, twenty one")).toBe("9870654321");
   });
 
   it("asks for the number again after 'galat'", () => {
     const s = run(counterStart(), ["98765 43210", "गलत"]);
-    expect(s).toMatchObject({ step: "phone", phone: "" });
+    expect(s).toMatchObject({ step: "phone", phone: "", phonePart: "" });
     expect(says(s)).toEqual(["मरीज़ का मोबाइल नंबर बोलिए।"]);
   });
 

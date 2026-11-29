@@ -4,7 +4,8 @@ import type { Pack } from "./packs/types";
 import { confirms, saysDone, wantsMore } from "./classify";
 import { clashes, fitsBox, nextCount, parseColour, parseCueKind, parsePurpose, soundsTheSame } from "./cues";
 import { applyTimeAnswer, needsTime, parseDose, splitMedicines, understoodNothing, type ParsedDose } from "./parse";
-import { digitsOnly, findKey, findPhrase } from "./text";
+import { phoneDigits, wholeNumber } from "./phone";
+import { findKey, findPhrase } from "./text";
 
 /*
  * The conversation at the medicine counter, as a small state machine with no I/O, in the
@@ -36,6 +37,8 @@ export type CounterLine =
   | { t: "askPhone" | "askLanguage" | "askPehchaan" | "askFirstMedicine" | "askNextMedicine" | "askTime" }
   | { t: "askColour" | "askLook" | "askPurpose" | "askMore" | "clash" | "notUnderstood" | "finalConfirm" | "saved" }
   | { t: "confirmPhone"; digits: string }
+  /** Part of the number was heard: those digits are said back, and the rest is asked for. */
+  | { t: "phoneSoFar"; digits: string }
   /** Which of the medicines that were dictated together the page is on now. */
   | { t: "thisMedicine"; doses: Record<Slot, number>; food: Food }
   | { t: "mark"; cue: Cue; slots: Slot[] }
@@ -48,6 +51,8 @@ export function renderCounterLine(line: CounterLine, pack: Pack): string {
   switch (line.t) {
     case "confirmPhone":
       return c.confirmPhone(line.digits);
+    case "phoneSoFar":
+      return c.phoneSoFar(line.digits);
     case "thisMedicine":
       return c.thisMedicine(line.doses, line.food);
     case "mark":
@@ -118,6 +123,11 @@ export interface CounterState {
    */
   queue: string[];
   phone: string;
+  /**
+   * The digits heard so far while the number is still being said. A number said in two
+   * halves, or cut short by a pause, is kept and added to; it is never asked for from the start.
+   */
+  phonePart: string;
   /** What the family calls the patient, written in each language a call can be in. */
   label: Record<LangCode, string> | null;
   language: LangCode | null;
@@ -154,6 +164,7 @@ export function counterStart(): CounterState {
     about: null,
     queue: [],
     phone: "",
+    phonePart: "",
     label: null,
     language: null,
     pehchaan: null,
@@ -367,21 +378,34 @@ export function counterAnswer(s: CounterState, a: CounterAnswer, pack: Pack): Co
   switch (s.step) {
     case "phone": {
       if (!("said" in a)) return s;
-      const digits = digitsOnly(a.said, pack.hear.numbers).replace(/\D/g, "");
-      if (digits.length < 10) return again(s);
-      // "+91 98765 43210" and "0 98765 43210" are the same number: keep the last ten digits
-      const phone = digits.slice(-10);
-      return ask(s, "phoneConfirm", [{ t: "confirmPhone", digits: phone }], { phone });
+      const heard = phoneDigits(a.said, pack);
+      const readBack = (phone: string) => ask(s, "phoneConfirm", [{ t: "confirmPhone", digits: phone }], { phone, phonePart: "" });
+      // The whole number in one go. It also takes the place of any part heard before it.
+      const whole = wholeNumber(heard);
+      if (whole) return readBack(whole);
+      // "Galat": the digits heard so far are dropped. Digits said with it start the number again.
+      const dropped = confirms(a.said, pack) === false;
+      if (!heard) return dropped && s.phonePart ? ask(s, "phone", [{ t: "askPhone" }], { phonePart: "" }) : again(s);
+      // The same digits once more are a repeat (or the page hearing itself), not more of the
+      // number: the page says where it is and listens again.
+      if (!dropped && heard === s.phonePart) return ask(s, "phone", s.say, { phonePart: s.phonePart });
+      // Part of the number: it is kept and said back, and the page listens for the rest.
+      const part = (dropped ? "" : s.phonePart) + heard;
+      const joined = wholeNumber(part);
+      if (joined) return readBack(joined);
+      // More digits than a number has. Nothing is cut to fit: the number is asked for from the start.
+      if (part.length > 10) return { ...again(s), say: [{ t: "askPhone" }], phonePart: "" };
+      return ask(s, "phone", [{ t: "phoneSoFar", digits: part }], { phonePart: part });
     }
 
     case "phoneConfirm": {
       if (!("said" in a)) return s;
       // a corrected number instead of a yes or a no: read that one back
-      const digits = digitsOnly(a.said, pack.hear.numbers).replace(/\D/g, "");
-      if (digits.length >= 10) return ask(s, "phoneConfirm", [{ t: "confirmPhone", digits: digits.slice(-10) }], { phone: digits.slice(-10) });
+      const corrected = wholeNumber(phoneDigits(a.said, pack));
+      if (corrected) return ask(s, "phoneConfirm", [{ t: "confirmPhone", digits: corrected }], { phone: corrected });
       const ok = confirms(a.said, pack);
       if (ok === null) return again(s);
-      return ok ? quiet(s, "label") : ask(s, "phone", [{ t: "askPhone" }], { phone: "" });
+      return ok ? quiet(s, "label") : ask(s, "phone", [{ t: "askPhone" }], { phone: "", phonePart: "" });
     }
 
     case "label":
