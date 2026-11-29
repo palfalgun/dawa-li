@@ -5,7 +5,7 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 30 Nov 2026, 4:20 am IST (a check of the whole site found four small faults, now fixed (section 9). the demo call is spoken exactly as the rest of the
+Last updated: 30 Nov 2026, 4:15 am IST (the demo video is built by script; only the real-call clip is still to record. a check of the whole site found four small faults, now fixed (section 9). the demo call is spoken exactly as the rest of the
 app, with no phone-line filter, at the agent's pace, and every sentence is made ahead. The
 whole site follows the one language switch, labels included; the phone page has a two-way
 switch, "Step by step" or "All controls". At the pharmacy, "Tap to speak" leads into Wispr
@@ -750,6 +750,14 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       and Answer are where a visitor needs them; the rest of the demo clock, Call now, the
       practice call and Reset demo are behind "All controls" at the top right of that page.
       Open it once and the browser keeps it open. Run the script once more before recording.
+      **30 Nov, 4 am: the video is made by script**, outside the repo (Falgun's
+      `dawa-li-submission/video`). A script drives the real site in Chrome at 1080p; the
+      medicine giver's and the patient's answers are Sarvam voices played into the page's
+      microphone, so the real listening runs, and every one was heard. Remotion adds the cards,
+      captions and an English Sarvam narrator. Part 1 is 2:03, part 2 is 0:22, and `join.sh`
+      puts the real-call clip between them: with a 30-second clip the whole is 2:55. The closing
+      card says the two voices are synthetic. **Still to do:** record the real call (30 seconds
+      at most) and join it.
 - [x] **P7 Live mode** (`DEMO_MODE=false`, section 6). Done 29 Nov: no sample patient or
       sample answers, demo routes refused, links that cannot be guessed, no list of
       patients, the real phone rung on schedule when the calling keys are set, limits on
