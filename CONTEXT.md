@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 30 Nov 2026, 12:14 am IST (a capsule of our own drawing drops in and
-opens beside the home page's first words; the idea is from a preview the teammate brought).
+Last updated: 30 Nov 2026, 12:55 am IST (one voice everywhere: the phone on the screen now
+sounds like a real call, and English is spoken in the same voice as Hindi).
 
 ---
 
@@ -357,7 +357,7 @@ apps/server/        Hono server, bundled into one file
   src/engine.ts       runs calls and the schedule; real calls through Sarvam
   src/sarvam.ts       everything that talks to Sarvam
   src/app.ts          the HTTP API, and serving the built pages
-  test/api.test.ts    30 tests: a morning dose end to end with no keys; real calls with Sarvam stubbed; live mode
+  test/api.test.ts    31 tests: a morning dose end to end with no keys; real calls with Sarvam stubbed; live mode
 apps/web/           React, Vite, Tailwind 4
   src/pages/          Home, Counter, Family, Phone (all built)
   src/components/ui.tsx   Shell, Button, Chip, Said, MicButton, CueMark, MedicineCard,
@@ -482,6 +482,27 @@ sends it to our server, which sends it to Sarvam.
 - After two requests in a row that Sarvam did not answer, the browser's own listening
   takes over for a minute.
 
+**One voice everywhere.** The counter, the phone on the screen and a real call are the same
+woman's voice. What we found on 30 Nov, with the recording of a real call beside the pages'
+speech for the same sentences:
+
+- It is the same voice: the pitch sits at 200 Hz on the call and at 198 to 211 Hz from
+  Sarvam's public speech service with `aparna_hi_customer`. Other women's voices there sit
+  at 219 to 245 Hz.
+- It did not sound the same, for three reasons. A phone line carries nothing above 4 kHz
+  and the call has 5 dB less between 2 and 3 kHz, where the pages' speech was bright and
+  full. The call leaves 0.3 to 0.5 seconds between two sentences, where the pages left
+  none. And English was spoken with `aparna_en_companion`, which is pitched at 172 Hz and
+  sounds like somebody else.
+- So: every language is spoken with `aparna_hi_customer`; a quarter of a second follows
+  each sentence; and **the phone page plays its speech through a phone line** (`phoneLine`
+  in `voice/speech.ts`: high-pass 300 Hz, a shelf of -8 dB from 2.4 kHz, low-pass 3.6 and
+  4.2 kHz, fitted to the recording). The counter is a page, not a phone, and plays it plain.
+- What is still not the same: Sarvam's calling agent uses a speech model its public service
+  does not offer by name (the service takes `bulbul:v3` and `bulbul:v4-flash` only), so the
+  two may differ a little in how a sentence is said. With no keys the browser's own voice
+  speaks, and it passes no filter.
+
 **How our server asks Sarvam for speech** (`speech` in `sarvam.ts`). A request that fails at
 once is made up to three times (Sarvam allows 60 speech requests a minute for the whole
 account, and answers 429 beyond that). When no answer has come after 2.5 seconds, a second
@@ -502,7 +523,7 @@ either. `listenOnce` in `pages/Phone.tsx` does both checks and can be copied.
 | We use | For | Key |
 | --- | --- | --- |
 | Speech-to-text `saaras:v4`, `POST api.sarvam.ai/speech-to-text` | Listening at the counter and on the on-screen phone | `SARVAM_API_KEY` |
-| Text-to-speech `bulbul:v4-flash`, `POST api.sarvam.ai/text-to-speech` | Speaking, in the same woman's voice as a real call (`aparna_hi_customer`, `aparna_en_companion`), at the voice's own speed. Each sentence is cached on disk, so it is paid for once | `SARVAM_API_KEY` |
+| Text-to-speech `bulbul:v4-flash`, `POST api.sarvam.ai/text-to-speech` | Speaking, in the same woman's voice as a real call (`aparna_hi_customer`, for every language), at the voice's own speed. Each sentence is cached on disk, so it is paid for once | `SARVAM_API_KEY` |
 | Voice Agents, instant outbound call | A real call to a real phone | `SARVAM_AGENT_API_KEY` and five ids |
 
 **How a real call works.** Our server sends Sarvam every sentence the agent may say, as
@@ -756,6 +777,10 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **30 Nov** The phone on the screen sounds like a phone. Falgun heard that its voice was
+  not the voice of the real call. It was the same voice, played bright and full through a
+  loudspeaker; it now passes a filter fitted to the recording of a real call (section 6,
+  "One voice everywhere"). English is spoken in the same voice as Hindi.
 - **30 Nov** The home page's first screen has a capsule that drops in and opens. The
   teammate brought a preview, the Pestle Pharmacy Hero by Kedhareswer Naidu (MIT licence),
   and asked for its medicine picture and the way it moves. We took the idea and the order
@@ -1040,7 +1065,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 ```bash
 npm install          # once
 npm run dev          # server on :8080 and pages on :5173, both reloading
-npm test             # 277 tests
+npm test             # 278 tests
 npm run typecheck
 npm run build        # dist/server.mjs and dist/public
 npm start            # run the build on :8080

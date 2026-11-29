@@ -137,7 +137,7 @@ opened for 15 minutes takes about a minute to wake.
 A working prototype, not a medical device, and not for use with real patients yet.
 
 - Built: the counter page, the on-screen phone, the family page, Hindi and English, demo
-  mode and live mode. 277 automated tests cover the dose rules, the answer sorter, the
+  mode and live mode. 278 automated tests cover the dose rules, the answer sorter, the
   counter conversation, the calls and the server. Every push starts the app with Docker
   and no keys.
 - Not done yet: a real call to a real keypad phone (the code is tested against a stand-in
