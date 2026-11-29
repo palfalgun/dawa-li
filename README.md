@@ -65,6 +65,11 @@ The patient installs nothing. His phone only has to ring.
 | Speaking to the family and the patient | The browser's own voice | Sarvam text-to-speech (`SARVAM_API_KEY`) |
 | Calling the patient | A keypad phone drawn on the screen | A real call through Sarvam Voice Agents (`SARVAM_AGENT_API_KEY` and its ids) |
 
+With the Sarvam key set, the page records each answer and Sarvam writes it down. A phone
+number can be said in one go or in two halves: the page keeps the digits it has heard. On a
+weak connection a request is tried again, and after 12 seconds the page says the answer
+could not be read; it does not hang.
+
 The words are turned into doses by fixed rules with tests, not by an AI model, so the same
 words always give the same plan. When the words are unclear the page asks again; it does
 not guess. Every sentence the patient hears is fixed text in a language file
@@ -123,7 +128,7 @@ opened for 15 minutes takes about a minute to wake.
 A working prototype, not a medical device, and not for use with real patients yet.
 
 - Built: the counter page, the on-screen phone, the family page, Hindi and English, demo
-  mode and live mode. 243 automated tests cover the dose rules, the answer sorter, the
+  mode and live mode. 262 automated tests cover the dose rules, the answer sorter, the
   counter conversation, the calls and the server. Every push starts the app with Docker
   and no keys.
 - Not done yet: a real call to a real keypad phone (the code is tested against a stand-in
