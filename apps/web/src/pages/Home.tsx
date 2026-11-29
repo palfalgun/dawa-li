@@ -15,7 +15,7 @@ import { Icon, PATIENT_LABELS, ServicePills, Shell, useConfig, useLanguage, useP
 
 /*
  * The first page, in two sections. First what the product is: the call's question, one
- * sentence, one button into the working demo, a capsule that opens beside them, and the
+ * sentence, one button into the working demo, a capsule that closes beside them, and the
  * three steps. Then the demo itself: how to try it in a minute, and what is switched on.
  * Nobody is dropped into a page of controls without being told what they are looking at.
  */
@@ -193,9 +193,9 @@ export function Home() {
   }
 
   return (
-    <Shell>
+    <Shell wide>
       {/* ---------- section 1: what it is ---------- */}
-      <motion.section variants={opening} initial="hidden" animate="shown" className="pt-2 sm:pt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-center lg:gap-x-10 xl:grid-cols-[minmax(0,1fr)_24rem]">
+      <motion.section variants={opening} initial="hidden" animate="shown" className="pt-2 sm:pt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-center lg:gap-x-10 xl:grid-cols-[minmax(0,1fr)_26rem]">
         <div className="max-w-[46rem]">
           <motion.p variants={line} className="text-[0.86rem] font-[680] tracking-[0.08em] text-teal uppercase">
             Voice-first · Healthcare
@@ -221,7 +221,7 @@ export function Home() {
             {demo ? "It runs right here with a sample patient. No sign-up, and no microphone needed." : "A plan recorded at the counter starts the daily calls."}
           </motion.p>
         </div>
-        {/* Beside the words on a wide screen, and under them on a narrow one, where it opens when it is scrolled to. */}
+        {/* Beside the words on a wide screen, and under them on a narrow one, where it closes when it is scrolled to. */}
         <Capsule className="mx-auto mt-10 block w-full max-w-[19rem] lg:mt-0 lg:max-w-none" />
       </motion.section>
 
