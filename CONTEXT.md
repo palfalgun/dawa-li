@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 6:03 pm IST (the prototype is a website; later it is an app that one
-caretaker in the family installs).
+Last updated: 29 Nov 2026, 7:01 pm IST (a dictation tool can now speak the phone number too; the
+counter waits a moment before it listens).
 
 ---
 
@@ -260,8 +260,8 @@ have Flow built in depends on Wispr opening its API; until then Flow sits beside
    lines. Words that land in it several at once (dictated or pasted) are sent by the page
    itself after about a second and a half, because nothing presses Send for a dictation
    tool; typing still waits for Send. While the cursor is in the box the page's own
-   microphone stays off. The phone-number step keeps its number keypad, so Flow's bubble
-   is expected to hide there.
+   microphone stays off. No step has a number keypad, the phone number included, because
+   Flow's bubble hides in number boxes.
 3. Flow is used only where a person hears a read-back (safety rule 3). It is never used for
    the patient's answer on a call.
 4. The deck lists Flow as a third-party service with its risks: the app must be on the
@@ -293,7 +293,7 @@ packages/core/      the brain: plain functions, no network, no browser. Shared b
   src/callFlow.ts     the reminder and practice calls          (begin, onHeard, judge, callScript)
   src/counterFlow.ts  the conversation at the counter          (counterStart, counterAnswer, counterPlan)
   src/schedule.ts     dates, supply, tablets left
-  test/               214 tests: sentences in Hindi and English, call paths, the counter conversation
+  test/               215 tests: sentences in Hindi and English, call paths, the counter conversation
 apps/server/        Hono server, bundled into one file
   src/config.ts       settings from environment variables, all optional
   src/store.ts        data in one JSON file, the clock, the sample patient
@@ -508,8 +508,9 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       wrongly and read back as if right: "raat ko 1/2 goli", "0.5 goli" and "1.5 goli" (one
       tablet); "Glimepiride 2, subah ek goli" (two tablets); "Dopahar 2 baje ek goli" (two);
       "2. Raat ko ek goli", a list number (two); "Subah 1, dopahar 0, raat 1" (1-1-1);
-      "khane se aadha ghanta pehle" (half a tablet). Still open: "Glimepiride 2 BD" is read
-      as two tablets twice a day.
+      "khane se aadha ghanta pehle" (half a tablet). "Glimepiride 2 BD", a small number in
+      digits straight after a name with no "goli" beside it, could be the strength or the
+      count: the page asks again.
 - [x] **C8 A box a dictation tool can speak into** (`Counter.tsx`). Done 29 Nov: several
       lines, sends dictated words after a pause, shows "Dictated: ...". Checked in Chrome
       with inserted text at 360 px and on a laptop, not with Flow itself.
@@ -632,8 +633,6 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
   Hinglish mode and in Hindi mode? Our test sentences are simulated (section 5.8). Does
   its bubble appear over the counter's text box in Chrome on Android, and do the words
   reach the page? Nobody has tried.
-- The phone-number box has a number keypad, where Flow's bubble is expected to hide. Keep
-  the keypad, or let Flow dictate the number too?
 - Which device runs Flow for the demo? There is no Linux app, and Falgun's laptop is Linux.
 - Can the later app have Flow built in? Only if Wispr opens its API. Otherwise the
   caretaker needs two apps, ours and Flow. A question for Wispr's people at the finale.
@@ -644,8 +643,8 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - Live mode has no sign-in. Who may record a plan, and how does a family prove a link is
   theirs, before this is used with real patients?
 - The counter page's own final question ("... sab sahi hai?") still counts as a yes if a
-  microphone hears it. The phone page waits a third of a second before it listens; the
-  counter page does not.
+  microphone hears it. Like the phone page, the counter page now waits a third of a second
+  after its last word before it listens. Is that enough in a real room? Not checked by ear.
 - How long does Sarvam's KYC for a rented number take?
 - A medicine that is not daily is left out with "not understood" and a note on screen.
   Should it get a spoken sentence of its own in the packs? It needs Hindi wording both
@@ -684,7 +683,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 ```bash
 npm install          # once
 npm run dev          # server on :8080 and pages on :5173, both reloading
-npm test             # 237 tests
+npm test             # 238 tests
 npm run typecheck
 npm run build        # dist/server.mjs and dist/public
 npm start            # run the build on :8080
