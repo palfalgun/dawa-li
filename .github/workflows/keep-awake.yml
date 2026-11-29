@@ -1,0 +1,20 @@
+name: Keep the live link awake
+
+# A free host puts the app to sleep after 15 minutes without a visit, and waking takes about
+# a minute. While the hackathon is reviewing, a visit every 10 minutes keeps it up.
+# It does nothing until the repository variable LIVE_URL holds the live address:
+#   gh variable set LIVE_URL --body "https://<the live address>"
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  visit:
+    if: vars.LIVE_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open the health check
+        run: curl -fsS --max-time 120 --retry 2 "$LIVE_URL/api/health"
+        env:
+          LIVE_URL: ${{ vars.LIVE_URL }}
