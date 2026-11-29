@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   COLOURS,
@@ -95,6 +95,21 @@ const TIME_CHIPS: Slot[][] = [["morning"], ["afternoon"], ["night"], ["morning",
 const LISTEN_MS: Partial<Record<CounterStep, number>> = { phone: 15_000, medicine: 15_000, mark: 12_000 };
 /** A microphone that comes back empty this quickly is missing or blocked, not a silent person. */
 const BROKEN_MIC_MS = 1000;
+/**
+ * Words that land in the text box several at once were dictated into it (Wispr Flow, a voice
+ * keyboard) or pasted. Nothing presses Send for a dictation tool, so the page sends them
+ * itself after this pause, unless more words land or the person starts to edit them.
+ */
+const LANDING_MS = 1400;
+
+/** How many words one change to the box put in. Typing puts in part of one. */
+function wordsAdded(before: string, after: string): number {
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < before.length - start && end < after.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  return after.slice(start, after.length - end).trim().split(/\s+/).filter(Boolean).length;
+}
 
 const PHASES = ["Patient", "Medicines", "Check and save"];
 const phaseOf = (step: CounterStep) =>
@@ -171,7 +186,7 @@ function sampleFor(s: CounterState, pack: Pack): { answer: CounterAnswer; shown:
 }
 
 /** The last answer, and how it reached the page, so the family can see what was understood. */
-type Given = { text: string; how: "Heard" | "Typed" | "Tapped" | "Sample" };
+type Given = { text: string; how: "Heard" | "Typed" | "Dictated" | "Tapped" | "Sample" };
 
 type Saving = { status: "idle" | "saving" } | { status: "failed"; message: string } | { status: "saved"; patientId: string };
 
@@ -185,6 +200,8 @@ export function Counter() {
   const [noMic, setNoMic] = useState(false);
   const [given, setGiven] = useState<Given | null>(null);
   const [typed, setTyped] = useState("");
+  /** True while dictated words sit in the box, about to be sent. */
+  const [landing, setLanding] = useState(false);
   const [saving, setSaving] = useState<Saving>({ status: "idle" });
 
   // The newest state, for answers that arrive from a listener started on an earlier render.
@@ -192,7 +209,8 @@ export function Counter() {
   // Whatever the page is doing now: speaking a turn, or listening. Aborting it stops it.
   const activity = useRef<AbortController | null>(null);
   const noMicRef = useRef(false);
-  const typedBox = useRef<HTMLInputElement>(null);
+  const typedBox = useRef<HTMLTextAreaElement>(null);
+  const landTimer = useRef<number | null>(null);
   const top = useRef<HTMLDivElement>(null);
 
   const pack = getPack(ui);
@@ -291,12 +309,20 @@ export function Counter() {
     }
   }
 
-  /** An answer: heard, typed or tapped. `from` is the turn a listener was started on. */
+  const stopLanding = () => {
+    if (landTimer.current !== null) window.clearTimeout(landTimer.current);
+    landTimer.current = null;
+    setLanding(false);
+  };
+  useEffect(() => stopLanding, []);
+
+  /** An answer: heard, typed or tapped. `from` is the turn the answer was given on, when it can arrive late. */
   function submit(answer: CounterAnswer, shown: Given, from?: number) {
     const current = convRef.current;
     if (!current || (from !== undefined && from !== current.turn)) return;
     const next = counterAnswer(current, answer, pack);
     if (next === current) return;
+    stopLanding();
     setGiven(shown);
     setTyped("");
     put(next);
@@ -305,6 +331,7 @@ export function Counter() {
   }
 
   function start() {
+    stopLanding();
     setGiven(null);
     setTyped("");
     setSaving({ status: "idle" });
@@ -317,6 +344,7 @@ export function Counter() {
     if (begun && !window.confirm("Start again? What has been recorded so far will be cleared.")) return;
     activity.current?.abort();
     stopSpeaking();
+    stopLanding();
     setMic("idle");
     setGiven(null);
     setSaving({ status: "idle" });
@@ -352,8 +380,28 @@ export function Counter() {
 
   function onTyped(event: FormEvent) {
     event.preventDefault();
+    stopLanding();
     const text = typed.trim();
     if (text) submit({ said: text }, { text, how: "Typed" });
+  }
+
+  /** Typing changes the box a letter at a time. Dictated or pasted words land together, and are sent after a pause. */
+  function onBoxChange(event: ChangeEvent<HTMLTextAreaElement>) {
+    const value = event.target.value;
+    const pasted = (event.nativeEvent as InputEvent).inputType === "insertFromPaste";
+    const landed = value.trim() !== "" && (pasted || wordsAdded(typed, value) >= 2);
+    setTyped(value);
+    stopLanding();
+    if (!landed) return;
+    // Sent only if the page is still on the question the words were dictated for.
+    const from = convRef.current?.turn;
+    setLanding(true);
+    landTimer.current = window.setTimeout(() => {
+      landTimer.current = null;
+      setLanding(false);
+      const text = value.trim();
+      submit({ said: text }, { text, how: "Dictated" }, from);
+    }, LANDING_MS);
   }
 
   /** A one-tap answer, in the counter language with the English underneath. */
@@ -403,8 +451,9 @@ export function Counter() {
 
             <div key={conv.turn} className="mt-2.5 grid gap-2.5">
               {conv.lead.map((line, i) => (
-                <div key={i} className="animate-rise flex items-start gap-2.5 rounded-2xl bg-amber-soft px-4 py-3 text-amber">
-                  <Icon name="alert" size={18} className="mt-1 shrink-0" />
+                // "This medicine: ..." says which strip to pick up. The other lines said first are warnings.
+                <div key={i} className={`animate-rise flex items-start gap-2.5 rounded-2xl px-4 py-3 ${line.t === "thisMedicine" ? "bg-teal-soft text-teal-deep" : "bg-amber-soft text-amber"}`}>
+                  <Icon name={line.t === "thisMedicine" ? "check" : "alert"} size={18} className="mt-1 shrink-0" />
                   <p className="native text-[1rem] font-[600]">
                     {say(line)}
                     {gloss(line, pack) ? <span className="mt-0.5 block text-[0.86rem] font-[500] opacity-80">{gloss(line, pack)}</span> : null}
@@ -533,15 +582,31 @@ export function Counter() {
                 </>
               ) : null}
 
-              {conv.step === "medicine" && conv.problem === "not_daily" ? (
+              {conv.problem === "not_daily" ? (
                 <div role="status" className="flex gap-3 rounded-2xl border border-amber/25 bg-amber-soft px-4 py-3">
                   <Icon name="alert" size={19} className="mt-0.5 shrink-0 text-amber" />
                   <p className="text-[0.92rem] leading-relaxed text-ink/85">
-                    <span className="font-[680] text-amber">That medicine was left out.</span> It sounds like one that is not taken every day: weekly, on alternate days, on certain days, or only when needed. The
-                    calls can only remind about medicines taken every day. Explain it to the family in the usual way, then say the next daily medicine.
+                    <span className="font-[680] text-amber">{conv.about ? "One medicine was left out:" : "That medicine was left out."}</span>{" "}
+                    {conv.about ? <span className="native">“{conv.about}”. </span> : null}
+                    It sounds like one that is not taken every day: weekly, on alternate days, on certain days, or only when needed. The calls can only remind about medicines taken every day. Explain it to
+                    the family in the usual way{conv.step === "medicine" ? ", then say the next daily medicine" : ""}.
                   </p>
                 </div>
               ) : null}
+
+              {conv.step === "medicine" && conv.about && conv.problem !== "not_daily" ? (
+                <div role="status" className="flex gap-3 rounded-2xl border border-amber/25 bg-amber-soft px-4 py-3">
+                  <Icon name="alert" size={19} className="mt-0.5 shrink-0 text-amber" />
+                  <p className="text-[0.92rem] leading-relaxed text-ink/85">
+                    <span className="font-[680] text-amber">This one was not understood:</span> <span className="native">“{conv.about}”.</span> Say that medicine again on its own, or say{" "}
+                    <span className="native">“{pack.chips.noMore}”</span> to leave it out.
+                  </p>
+                </div>
+              ) : null}
+
+              {conv.problem === "too_many" ? <Hint>A plan holds up to {MAX_MEDICINES} medicines. The ones dictated after that were not taken.</Hint> : null}
+
+              {conv.queue.length ? <Waiting now={conv.draft?.heard} queue={conv.queue} /> : null}
 
               {conv.step === "medicine" ? (
                 <div className="rounded-2xl border border-line bg-white px-4 py-3">
@@ -553,6 +618,10 @@ export function Counter() {
                       </button>
                     ))}
                   </div>
+                  <p className="mt-3 border-t border-line pt-2.5 text-[0.86rem] leading-relaxed text-muted">
+                    <span className="font-[650] text-ink/80">Dictating with Wispr Flow or a voice keyboard?</span> Put the cursor in the box below and say all the medicines in one go. Say{" "}
+                    <span className="native font-[600] text-ink/80">{ui === "en" ? "“next medicine”" : "“agli dawa”"}</span> between two medicines. Each one is still marked and read back on its own.
+                  </p>
                 </div>
               ) : null}
 
@@ -599,7 +668,7 @@ export function Counter() {
                   </>
                 ) : null}
                 {conv.step === "mark" && conv.draft?.cue ? answerChip("done", "check") : null}
-                {conv.step === "medicine" && conv.medicines.length ? answerChip("noMore") : null}
+                {conv.step === "medicine" && (conv.medicines.length || conv.queue.length) ? answerChip("noMore") : null}
                 {conv.step === "more" ? (
                   <>
                     {conv.medicines.length < MAX_MEDICINES ? answerChip("yes") : null}
@@ -616,29 +685,48 @@ export function Counter() {
               </div>
 
               {canAnswer || reading ? (
-                <form onSubmit={onTyped} className="flex min-w-0 gap-2">
+                <form onSubmit={onTyped} className="flex min-w-0 items-end gap-2">
                   <label className="sr-only" htmlFor="typed-answer">
-                    Type your answer
+                    Type or dictate your answer
                   </label>
-                  <input
+                  {/* A plain text box of several lines: a dictation tool types into it, and a whole prescription fits. */}
+                  <textarea
                     id="typed-answer"
                     ref={typedBox}
                     value={typed}
-                    onChange={(e) => setTyped(e.target.value)}
+                    rows={Math.min(6, Math.max(conv.step === "medicine" ? 2 : 1, typed.split("\n").length, Math.ceil(typed.length / 30)))}
+                    onChange={onBoxChange}
+                    onKeyDown={(e) => {
+                      // Enter sends, as it did when this was one line. Shift and Enter starts a new line.
+                      if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                      e.preventDefault();
+                      e.currentTarget.form?.requestSubmit();
+                    }}
                     onFocus={() => {
                       // typing and listening at once would send two answers
                       if (mic === "listening") onMic();
                     }}
                     inputMode={conv.step === "phone" ? "numeric" : undefined}
                     autoComplete="off"
-                    placeholder={conv.step === "phone" ? "Or type the number" : conv.step === "medicine" ? "Or type what was said" : "Or type your answer"}
-                    className="native min-h-12 min-w-0 flex-1 rounded-full border border-ink/20 bg-white px-5 text-[1rem] placeholder:text-muted/70"
+                    placeholder={conv.step === "phone" ? "Or type the number" : conv.step === "medicine" ? "Or type or dictate what was said" : "Or type your answer"}
+                    className="native min-h-12 min-w-0 flex-1 resize-none rounded-3xl border border-ink/20 bg-white px-5 py-3 text-[1rem] leading-snug placeholder:text-muted/70"
                   />
                   <Button type="submit" look="dark" disabled={!typed.trim()} className="shrink-0 px-4">
                     <Icon name="send" size={18} />
                     <span className="sr-only">Send</span>
                   </Button>
                 </form>
+              ) : null}
+
+              {landing ? (
+                <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.9rem] text-muted">
+                  <span className="inline-flex items-center gap-2 font-[620] text-teal-deep">
+                    <span className="size-2 animate-pulse rounded-full bg-teal" /> Got it. Reading it back in a moment…
+                  </span>
+                  <button type="button" onClick={stopLanding} className="font-[620] text-ink underline decoration-ink/25 underline-offset-4">
+                    Wait, let me change it
+                  </button>
+                </p>
               ) : null}
 
               {conv.step === "final" ? (
@@ -784,6 +872,27 @@ function Understood({ parsed }: { parsed: ParsedDose }) {
         {parsed.food !== "any" ? <span className={`${pill} bg-paper text-ink/80`}>{parsed.food === "after" ? "After food" : "Before food"}</span> : null}
         <span className={`${pill} bg-paper text-ink/80`}>{parsed.days === null ? `${DEFAULT_DAYS} days (not said)` : `${parsed.days} days`}</span>
       </div>
+    </div>
+  );
+}
+
+/** Medicines that were dictated together: the one the page is on, and the ones still to come. */
+function Waiting({ now, queue }: { now?: string; queue: string[] }) {
+  return (
+    <div className="rounded-2xl border border-line bg-white px-4 py-3">
+      <p className="text-[0.76rem] font-[680] tracking-[0.07em] text-muted uppercase">Dictated together · {queue.length} more to come</p>
+      {now ? (
+        <p className="native mt-2 text-[0.95rem] leading-snug">
+          <span className="font-[680] text-teal-deep">Now:</span> “{now}”
+        </p>
+      ) : null}
+      <ol className="mt-2 grid gap-1 text-[0.9rem] leading-snug text-muted">
+        {queue.map((words, i) => (
+          <li key={`${i}-${words}`} className="native">
+            <span className="font-[620]">Then:</span> “{words}”
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
