@@ -274,3 +274,24 @@ describe("a real phone call", () => {
     });
   });
 });
+
+describe("listening through Sarvam", () => {
+  const realKey = config.speech.apiKey;
+  afterEach(() => void (config.speech.apiKey = realKey));
+
+  it("sends Chrome's recording as plain audio/webm, without the codec Sarvam refuses", async () => {
+    const sarvam = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ transcript: "हाँ", language_code: "hi-IN" })));
+    enabled.sarvamSpeech = true;
+    config.speech.apiKey = "test-key";
+    vi.stubGlobal("fetch", sarvam);
+
+    const res = await app.request("/api/voice/stt?lang=hi", { method: "POST", headers: { "content-type": "audio/webm;codecs=opus" }, body: new Uint8Array(400) });
+
+    expect(await res.json()).toEqual({ text: "हाँ", language: "hi-IN" });
+    const [url, init] = sarvam.mock.calls[0];
+    expect(url).toContain("/speech-to-text");
+    const file = (init!.body as FormData).get("file") as File;
+    expect(file.type).toBe("audio/webm");
+    expect(file.name).toBe("speech.webm");
+  });
+});

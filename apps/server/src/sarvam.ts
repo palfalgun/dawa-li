@@ -53,7 +53,9 @@ export async function stt(audio: ArrayBuffer, contentType: string, bcp47: string
   const form = new FormData();
   // Chrome records WebM, Safari records MP4. The name tells Sarvam which one it has been sent.
   const ext = /wav/.test(contentType) ? "wav" : /mp4|m4a|aac/.test(contentType) ? "m4a" : /mpeg|mp3/.test(contentType) ? "mp3" : /ogg/.test(contentType) ? "ogg" : "webm";
-  form.append("file", new Blob([audio], { type: contentType || "audio/webm" }), `speech.${ext}`);
+  // Chrome says "audio/webm;codecs=opus". Sarvam refuses a type with anything after the ";".
+  const type = contentType.split(";")[0].trim() || "audio/webm";
+  form.append("file", new Blob([audio], { type }), `speech.${ext}`);
   form.append("model", config.speech.sttModel);
   form.append("language_code", bcp47);
   const res = await fetch(`${SPEECH}/speech-to-text`, {
