@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 11:50 pm IST (the home page's first screen asks the call's
-question of a name that changes: "Papa, did you take your medicine?", then Maa, Dada ...).
+Last updated: 30 Nov 2026, 12:14 am IST (a capsule of our own drawing drops in and
+opens beside the home page's first words; the idea is from a preview the teammate brought).
 
 ---
 
@@ -64,7 +64,7 @@ which are shared.
 **Late on 29 Nov the teammate's session made four changes**, after running the app: one
 language switch for the whole app (section 5.9), a modal in place of the browser's
 pop-ups, the on-screen phone drawn in a hand, and the home page as a landing page, which
-opens on the call's question (section 9). They touch `ui.tsx`, `main.tsx` and all four
+opens on the call's question beside a capsule that opens (section 9). They touch `ui.tsx`, `main.tsx` and all four
 pages, and the teammate pushes them straight to `main`: pull before changing those files
 again.
 
@@ -364,6 +364,7 @@ apps/web/           React, Vite, Tailwind 4
                           LanguageSwitch and useLanguage (section 5.9), useDialog (the modal)
   src/components/Steps.tsx  the three steps on the home page, with a picture for each
   src/components/TextRotate.tsx  a word that changes in place: the name on the home page
+  src/components/Capsule.tsx  our own drawing of a capsule, which drops in and opens there
   src/assets/steps/       those pictures: our own screens, in Hindi and in English
   src/voice/speech.ts     speak() and listen(): Sarvam, or the browser, or captions only
   src/api.ts              every call to the server
@@ -380,6 +381,12 @@ seconds (`Asked` in `Home.tsx`). Whatever moves by itself can be made to stand s
 name rests while the pointer is on its line and while the line is off the screen. A button
 that the Tab key brings into view stops it. For someone who has asked their device for
 less movement it never starts.
+
+**The capsule on the home page moves once** (`Capsule.tsx`): it drops in closed, lands on
+its shadow and its cap floats up, in about a second and a half. Where it is not yet on the
+screen, on a phone, it lies there closed, a whole picture, and opens when it is scrolled
+to. It changes neither its size nor its place, so it pushes nothing. With less movement
+asked for it is simply open.
 
 **Three ideas hold it together**
 
@@ -733,6 +740,13 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       asked for, and in live mode: 72 checks. The cutting of a word into letters was
       checked for Hindi, Bengali and Telugu, also the way an older browser cuts them: 26
       checks. **Not checked:** on a real phone, and with a screen reader.
+- [x] **C16 A capsule that drops in and opens, beside the first words** (`Capsule.tsx`,
+      `Home.tsx`). Done 30 Nov, after a preview the teammate brought (the Pestle Pharmacy
+      Hero on 21st.dev). The capsule is our own drawing in the app's colours, the pill of
+      our logo made large: no picture is fetched. On a laptop it stands beside the words;
+      on a phone it comes under them. Checked in Chrome at 1280, 1024 and 360 px wide, with
+      less movement asked for, and in live mode: 48 checks. **Not checked:** on a real
+      phone, and in Safari or Firefox.
 
 ### Later
 
@@ -742,6 +756,19 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **30 Nov** The home page's first screen has a capsule that drops in and opens. The
+  teammate brought a preview, the Pestle Pharmacy Hero by Kedhareswer Naidu (MIT licence),
+  and asked for its medicine picture and the way it moves. We took the idea and the order
+  of the movement: a closed capsule drops, lands on its shadow, and the cap pulls off and
+  floats up. It is credited in its file and in the README.
+- **30 Nov** The capsule is our own drawing, not the preview's two photographs. Those are
+  fetched from their maker's site, the component's own page says to pass in your own
+  pictures, and our page must work with no internet. Ours is drawn in the app's colours,
+  like the pill in the logo.
+- **30 Nov** The rest of that preview was looked at and left out. Its headline rises
+  letter by letter, its menu and button ease in, a count runs while its pictures load, and
+  its links and button lift under the pointer. Our first screen already eases its lines in
+  and has a name that changes; a count has nothing to wait for when no picture is fetched.
 - **29 Nov** The first screen asks the call's own question of a name that changes. The
   teammate brought the component: Text Rotate, from Fancy Components by Daniel Petho, MIT
   licence. It was written again for this repo on `framer-motion`, the one library for
