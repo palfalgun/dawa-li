@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 7:08 pm IST (a draft pitch deck and a video script wait for Falgun's
-review, outside the repo).
+Last updated: 29 Nov 2026, 7:24 pm IST (the home page shows how to try the app in a minute; the
+README says where each voice comes from).
 
 ---
 
@@ -472,7 +472,10 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       `docker compose up --build`, the main screen and `/api/config` answer. Still to do
       once by hand on a laptop with Docker, opening the pages in Chrome.
 - [ ] **P5** README, the 3-minute video, the pitch deck.
-      README: a three-minute walkthrough and a keys table added 29 Nov.
+      README: a three-minute walkthrough and a keys table added 29 Nov; later that day, where
+      each voice comes from, and what is built and not built. The home page shows the same
+      "try it in a minute" steps in demo mode. `.env.example` now lists `DATA_DIR` and
+      `WEB_DIR` too, so it names every setting the server reads.
       Deck: a 17-page draft (PDF, text first) is written and waits for Falgun's review. It
       is kept outside the repo until then. Missing from it: how we used Wispr Flow while
       building, and the team. The pilot plan and the payers in it are a proposal.
