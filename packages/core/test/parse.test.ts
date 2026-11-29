@@ -231,6 +231,20 @@ describe("parseDose, words that must be said again", () => {
     expect(parseDose("Do goli subah, ek goli raat ko, ek mahine ki dawa", hi)).toMatchObject({ doses: d(2, 0, 1), days: 30, unclear: false });
   });
 
+  it("does not guess whether a small number after a name is the strength or the number of tablets", () => {
+    for (const said of ["Glimepiride 2 BD.", "Glimepiride 2 OD", "ग्लिमेपिराइड 2 बीडी", "Glimepiride 2 subah"]) expect(parseDose(said, hi).unclear, said).toBe(true);
+    // with "goli" beside the count, or a count that has one elsewhere, it is clear
+    expect(parseDose("Glimepiride 2 goli BD", hi)).toMatchObject({ doses: d(2, 0, 2), unclear: false });
+    expect(parseDose("Glimepiride 2, subah ek goli.", hi)).toMatchObject({ doses: d(1, 0, 0), unclear: false });
+    // a number said as a word is a count
+    expect(parseDose("Amlodipine ek subah", hi)).toMatchObject({ doses: d(1, 0, 0), unclear: false });
+    expect(parseDose("This is the BP tablet, Amlodipine, one in the morning.", en)).toMatchObject({ doses: d(1, 0, 0), unclear: false });
+    // and plain words before a number are not a name
+    expect(parseDose("Roz 2 BD", hi)).toMatchObject({ doses: d(2, 0, 2), unclear: false });
+    expect(parseDose("Sugar ki goli 2 BD", hi)).toMatchObject({ doses: d(2, 0, 2), unclear: false });
+    expect(parseDose("Metformin 500 subah shaam ek ek", hi)).toMatchObject({ doses: d(1, 0, 1), unclear: false });
+  });
+
   it("still reads a plain 'none in the afternoon', a lone 'nahi' and an ordinary sentence", () => {
     expect(parseDose("दोपहर को नहीं, सुबह और रात एक एक", hi).unclear).toBe(false);
     expect(parseDose("Subah ek goli, subah nashte ke baad", hi).unclear).toBe(false);

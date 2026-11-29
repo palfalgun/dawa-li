@@ -67,6 +67,34 @@ const ABBREVIATIONS: Record<string, "od" | "bd" | "tds" | "hs"> = {
   hs: "hs", "एचएस": "hs",
 };
 const ONCE_TWICE: Record<string, number> = { once: 1, twice: 2, thrice: 3 };
+/** Everyday words around a dose that are in no other list. With the lists, they are the words that are not a name. */
+const PLAIN_WORDS = [
+  "रोज", "रोजाना", "हर", "दवा", "दवाई", "लेना", "लेनी", "लीजिए", "देना", "देनी", "यह", "ये", "इसकी", "वाली", "और", "फिर", "सिर्फ", "पत्ता", "पत्ते", "की", "का", "के", "है",
+  "roz", "rozana", "har", "dawa", "dawai", "lena", "leni", "lijiye", "dena", "deni", "yeh", "ye", "iski", "wali", "aur", "phir", "sirf", "patta", "patte", "ki", "ka", "ke", "hai",
+  "daily", "every", "day", "medicine", "medicines", "take", "give", "this", "that", "and", "then", "only", "strip", "with", "for", "of", "is",
+];
+const vocabularies = new WeakMap<Pack, Set<string>>();
+/** Every word the parser has a meaning for, in this language. A longer word outside it is most likely a medicine's name. */
+function vocabularyOf(pack: Pack): Set<string> {
+  const ready = vocabularies.get(pack);
+  if (ready) return ready;
+  const words = new Set<string>();
+  const add = (phrase: string) => norm(phrase).split(" ").forEach((w) => w && words.add(w));
+  const walk = (value: unknown, key?: string) => {
+    if (typeof value === "string") add(value);
+    else if (typeof value === "number" && key) add(key);
+    else if (Array.isArray(value)) value.forEach((v) => walk(v));
+    else if (value && typeof value === "object") Object.entries(value).forEach(([k, v]) => walk(v, k));
+  };
+  walk(pack.hear);
+  [PLAIN_WORDS, NOT_DAILY, Object.keys(ABBREVIATIONS), Object.keys(ONCE_TWICE)].forEach((list) => list.forEach(add));
+  for (const set of [TABLET_WORDS, DOSE_UNITS, TIME_UNITS, NOT_A_COUNT_AFTER, NONE_AFTER, NONE_BEFORE, POSTPOSITIONS, IN_A, ARTICLES]) set.forEach((w) => words.add(w));
+  vocabularies.set(pack, words);
+  return words;
+}
+/** "Glimepiride", "ग्लिमेपिराइड": a longer word the parser has no meaning for. */
+const nameLike = (w: string | undefined, pack: Pack) => w !== undefined && w.length >= 4 && !/\d/.test(w) && !vocabularyOf(pack).has(w);
+
 /** Words that take back what was just said. After a time of day they only mean "none then" (NONE_AFTER). */
 const TAKES_BACK = new Set(["नहीं", "नही", "nahi", "nahin", "no", "not", "मतलब", "matlab", "sorry", "सॉरी", "actually", "scratch"].map(norm));
 /** "din mein do baar": the word after "day" that makes it "in a day", not days of supply. */
@@ -285,6 +313,11 @@ export function parseDose(heard: string, pack: Pack): ParsedDose {
   const isQty = (t: Tok | undefined) => t !== undefined && t.num !== undefined && !t.used && t.num > 0 && t.num <= 3;
   const firstQty = toks.findIndex((t) => isQty(t));
   said = toks[firstQty]?.num ?? null;
+  // "Glimepiride 2 BD", "Glimepiride 2 subah": a small number in digits straight after a name, with
+  // no "goli" beside it and no other count with one. It may be the strength or the number of
+  // tablets. Ask. A number said as a word ("Amlodipine ek subah") is a count.
+  const beside = (i: number) => TABLET_WORDS.has(toks[i + 1]?.w ?? "") || TABLET_WORDS.has(toks[i - 1]?.w ?? "");
+  if (firstQty > 0 && /^\d+$/.test(toks[firstQty].w) && !beside(firstQty) && nameLike(toks[firstQty - 1].w, pack) && !toks.some((t, i) => isQty(t) && beside(i))) muddled = true;
 
   if (marks.length) {
     const doses = emptyDoses();
@@ -444,9 +477,8 @@ export function splitMedicines(heard: string, pack: Pack): string[] {
   /** "Atorvastatin 10 mg ...": an unknown first word and a strength. */
   const namesAStrength = (sentence: string) => {
     const words = norm(sentence).split(" ").filter(Boolean);
-    const known = (w: string) => /^\d+$/.test(w) || parseDose(w, pack).via !== "none" || !understoodNothing(parseDose(w, pack)) || POSTPOSITIONS.has(w) || ARTICLES.has(w) || TABLET_WORDS.has(w);
     const strength = words.some((w, i) => (/^\d+$/.test(w) && DOSE_UNITS.has(words[i + 1] ?? "")) || (/^\d+$/.test(w) && Number(w) >= 4 && !TIME_UNITS.has(words[i + 1] ?? "") && parseDose(`${w} ${words[i + 1] ?? ""}`, pack).days === null));
-    return words.length > 1 && !known(words[0]) && strength;
+    return words.length > 1 && nameLike(words[0], pack) && strength;
   };
 
   const groups: Group[] = [];
