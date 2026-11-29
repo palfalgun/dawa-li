@@ -437,6 +437,8 @@ const MOVES_ON =
   "(?:पहली|पहला|दूसरी|दूसरा|तीसरी|तीसरा|चौथी|चौथा|पांचवीं|पाँचवीं|पांचवी|अगली|अगला|pehli|pehla|pahli|doosri|doosra|dusri|dusra|teesri|teesra|tisri|chauthi|paanchvi|agli|agla|first|second|third|fourth|fifth|next)";
 /** Put in front of a sentence that starts another medicine for certain. */
 const NEW = "\u0001";
+/** "Agli dawa:", "next medicine,": words that only say another medicine starts. They are not part of it. */
+const MOVING_ON = new RegExp(`^${MOVES_ON}(?:\\s+(?:दवा|दवाई|dawa|dawai|davai|medicine|one))?(?=[\\s,.:;-]|$)[\\s,.:;-]*`, "iu");
 
 /**
  * Splits what was dictated into one piece per medicine, in the medicine giver's own words.
@@ -482,9 +484,20 @@ export function splitMedicines(heard: string, pack: Pack): string[] {
   };
 
   const groups: Group[] = [];
+  // "Agli dawa." said as a sentence of its own starts the medicine after it
+  let carried = false;
   for (const sentence of sentences) {
-    const starts = sentence.startsWith(NEW);
-    const text = sentence.replace(NEW, "").trim();
+    const starts = sentence.startsWith(NEW) || carried;
+    carried = false;
+    let text = sentence.replace(NEW, "").trim();
+    if (starts) {
+      const rest = text.replace(MOVING_ON, "").trim();
+      if (!rest) {
+        carried = true;
+        continue;
+      }
+      text = rest;
+    }
     const last = groups[groups.length - 1];
     if (!last) {
       groups.push({ text, parsed: parseDose(text, pack) });

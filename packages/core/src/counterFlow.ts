@@ -289,8 +289,9 @@ function toMark(s: CounterState, draft: CounterDraft): CounterState {
     case "box":
       if (fitsBox(draft.parsed.doses, s.medicines)) return marked({ kind: "box", value: "" });
       // A different number of tablets from the strips already in that box: the call could not
-      // say one number for the whole box, so this strip gets pen lines instead.
-      return { ...numbered("lines"), lead: [{ t: "clash" }] };
+      // say one number for the whole box, so this strip gets pen lines instead. The screen says
+      // why; nothing is said about it, because it is not the same as an earlier medicine.
+      return numbered("lines");
     case "colour":
       return ask(s, "mark", [{ t: "askColour" }], { draft: { ...draft, kind: "colour", cue: null } });
     case "look":

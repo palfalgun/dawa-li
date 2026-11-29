@@ -313,7 +313,7 @@ describe("pehchaan: marking and describing a strip", () => {
   it("box: a strip with a different number of tablets gets pen lines instead", () => {
     const s = run(atFirstMedicine("box"), ["सुबह एक गोली", "हो गया", "सही है", "हाँ", "सुबह दो गोली"]);
     expect(s.draft).toMatchObject({ kind: "lines", cue: { kind: "lines", value: "1" } });
-    expect(says(s)).toEqual(["यह पहचान पहले वाली दवा जैसी है। कोई और पहचान बताइए।", 'इस पत्ते पर एक लकीर खींचिए। हो जाए तो "हो गया" बोलिए।']);
+    expect(says(s)).toEqual(['इस पत्ते पर एक लकीर खींचिए। हो जाए तो "हो गया" बोलिए।']);
     const plan = run(s, ["हो गया", "सही है", "बस"]);
     expect(plan.medicines.map((m) => m.cue.kind)).toEqual(["box", "lines"]);
   });
@@ -562,7 +562,7 @@ describe("a whole prescription dictated in one go", () => {
 
   it("asks again for one it cannot read, and 'bas' leaves that one out", () => {
     let s = run(atFirstMedicine("lines"), ["पहली दवा सुबह एक गोली, दूसरी दवा सुबह एक गोली नहीं नहीं दो गोली, तीसरी दवा रात को एक गोली", hi.chips.done, hi.chips.confirm]);
-    expect(s).toMatchObject({ step: "medicine", about: "दूसरी दवा सुबह एक गोली नहीं नहीं दो गोली" });
+    expect(s).toMatchObject({ step: "medicine", about: "सुबह एक गोली नहीं नहीं दो गोली" });
     expect(says(s)[0]).toBe(hi.counter.notUnderstood);
     expect(s.queue).toHaveLength(1);
     s = run(s, [hi.chips.noMore]);

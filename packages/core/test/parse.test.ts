@@ -304,4 +304,12 @@ describe("splitMedicines", () => {
     expect(splitMedicines("First thing in the morning, one tablet.", en)).toHaveLength(1);
     expect(splitMedicines("   ", hi)).toEqual([]);
   });
+
+  it("leaves out the words that only say another medicine starts", () => {
+    expect(splitMedicines("Sugar tablet, one in the morning and one at night, after food. Next medicine: BP tablet, one in the morning.", en)).toEqual([
+      "Sugar tablet, one in the morning and one at night, after food",
+      "BP tablet, one in the morning",
+    ]);
+    expect(splitMedicines("सुबह एक गोली, खाने के बाद। अगली दवा। रात को एक गोली।", hi)).toEqual(["सुबह एक गोली, खाने के बाद", "रात को एक गोली"]);
+  });
 });
