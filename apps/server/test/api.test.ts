@@ -70,14 +70,15 @@ describe("a morning dose, end to end", () => {
 
     const first = (await post<CallStepView>(`/api/calls/${call.id}/answer`)).body;
     expect(first.say.map((s) => s.text)).toEqual([
-      "नमस्ते।",
-      "मैं दवा याद दिलाने वाला कंप्यूटर सहायक हूँ। आपके परिवार ने मुझे लगाया है।",
-      "सुबह के आठ बजे हैं।",
+      "नमस्ते जी।",
+      "मैं दवा याद दिलाने वाली कंप्यूटर सहायिका बोल रही हूँ। आपके परिवार ने मुझे लगाया है।",
+      "सुबह के आठ बज गए हैं, दवा का समय हो गया है।",
+      "अभी दो दवा लेनी हैं।",
       "एक लकीर वाले पत्ते से एक गोली, खाने के बाद।",
-      "दो लकीर वाले पत्ते से एक गोली, खाने से पहले।",
-      "दवा ले ली?",
+      "और दो लकीर वाले पत्ते से भी एक गोली, खाने से पहले।",
+      "क्या आपने दवा ले ली?",
     ]);
-    expect(first.say[3].gloss).toBe("One tablet from the strip with one line, after food.");
+    expect(first.say[4].gloss).toBe("One tablet from the strip with one line, after food.");
     expect(first.listen).toBe(true);
 
     const done = (await post<CallStepView>(`/api/calls/${call.id}/heard`, { text: "हाँ ले ली", confidence: 0.9 })).body;
@@ -249,18 +250,18 @@ describe("a real phone call", () => {
         app_overrides: {
           initial_language_name: "Hindi",
           initial_bot_message:
-            "नमस्ते। मैं दवा याद दिलाने वाला कंप्यूटर सहायक हूँ। आपके परिवार ने मुझे लगाया है। सुबह के आठ बजे हैं। लाल निशान वाले पत्ते से एक गोली, खाने के बाद। दवा ले ली?",
+            "नमस्ते जी। मैं दवा याद दिलाने वाली कंप्यूटर सहायिका बोल रही हूँ। आपके परिवार ने मुझे लगाया है। सुबह के आठ बज गए हैं, दवा का समय हो गया है। लाल निशान वाले पत्ते से एक गोली लेनी है, खाने के बाद। क्या आपने दवा ले ली?",
         },
       });
       expect(sent.app_config.agent_variables).toEqual({
         opening: sent.app_config.app_overrides.initial_bot_message,
-        reply_who: "मैं दवा याद दिलाने वाला कंप्यूटर सहायक हूँ। आपके परिवार ने मुझे लगाया है।",
-        reply_yes: "बहुत अच्छा। धन्यवाद।",
-        reply_later: "ठीक है। आधे घंटे में फिर फ़ोन आएगा।",
-        reply_repeat: "फिर से सुनिए। सुबह के आठ बजे हैं। लाल निशान वाले पत्ते से एक गोली, खाने के बाद। दवा ले ली?",
-        reply_unwell: "आपके परिवार को ख़बर दी जा रही है। डॉक्टर को दिखाइए।",
-        reply_unclear: "दवा ले ली हो तो हाँ बोलिए।",
-        reply_give_up: "ठीक है। थोड़ी देर में फिर फ़ोन आएगा।",
+        reply_who: "मैं दवा याद दिलाने वाली कंप्यूटर सहायिका बोल रही हूँ। आपके परिवार ने मुझे लगाया है।",
+        reply_yes: "बहुत अच्छा। अपना ध्यान रखिएगा। नमस्ते।",
+        reply_later: "कोई बात नहीं। मैं आधे घंटे में फिर फ़ोन करूँगी।",
+        reply_repeat: "जी, फिर से बताती हूँ। सुबह के आठ बज गए हैं, दवा का समय हो गया है। लाल निशान वाले पत्ते से एक गोली लेनी है, खाने के बाद। क्या आपने दवा ले ली?",
+        reply_unwell: "आप घबराइए मत। मैं अभी आपके परिवार को ख़बर कर रही हूँ। डॉक्टर को ज़रूर दिखाइए।",
+        reply_unclear: "माफ़ कीजिए, ठीक से सुनाई नहीं दिया। दवा ले ली हो तो हाँ बोलिए।",
+        reply_give_up: "कोई बात नहीं। मैं बाद में फिर फ़ोन करूँगी।",
       });
       expect(sent.webhook_config).toEqual({ url: "https://dawa.test/api/hooks/sarvam", metadata: { call_id: call.id } });
 

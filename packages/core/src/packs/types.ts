@@ -1,5 +1,18 @@
 import type { Colour, Cue, CueKind, Food, LangCode, Medicine, Purpose, Slot } from "../types";
 
+/**
+ * Where one medicine stands among those a call names for one time of day, so that the
+ * sentences can run on the way a person says them: "... se ek goli. Aur ... se bhi ek goli."
+ */
+export interface DosePlace {
+  /** 0 for the first thing named. */
+  nth: number;
+  /** How many things the call names for this time of day. */
+  of: number;
+  /** True when the call is to someone who gives the medicine: "deni hai", not "leni hai". */
+  give: boolean;
+}
+
 /*
  * A language pack: every sentence the product can say in one language, and the words it
  * listens for. To add a language, copy hi.ts, translate it with a native speaker, and add it
@@ -35,9 +48,11 @@ export interface Pack {
     /** Said once, on the first call: this is a computer helper set up by the family. */
     intro: string;
     timeNow: Record<Slot, string>;
-    dose(cue: Cue, slot: Slot, qty: number, food: Food): string;
+    /** Said before two or more medicines, so the listener knows how many are coming. */
+    doseCount(count: number, give?: boolean): string;
+    dose(cue: Cue, slot: Slot, qty: number, food: Food, place?: DosePlace): string;
     /** For the "box per time of day" way: every strip in that box, the same number of tablets. */
-    boxDose(slot: Slot, strips: number, qty: number, food: Food): string;
+    boxDose(slot: Slot, strips: number, qty: number, food: Food, give?: boolean): string;
     ask: string;
     yes: string;
     later: string;
