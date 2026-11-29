@@ -373,8 +373,8 @@ function PatientPhone({ id }: { id: string }) {
       setEntries((list) => [...list, entry]);
       setStage("speaking");
       const began = performance.now();
-      // through a phone line, so the phone on the screen sounds like a real call
-      await speak(line.text, pack.code, pack.bcp47, signal, { phoneLine: true });
+      // the same voice, played the same way, as everywhere else in the app
+      await speak(line.text, pack.code, pack.bcp47, signal);
       // No voice in this browser: leave the words up long enough to read.
       if (performance.now() - began < 400) await pause(readingMs(line.text), signal);
     }
