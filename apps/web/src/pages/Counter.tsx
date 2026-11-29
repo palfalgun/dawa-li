@@ -19,7 +19,6 @@ import {
   counterRepeat,
   counterSaved,
   counterStart,
-  en,
   getPack,
   renderCounterLine,
   type CounterAnswer,
@@ -34,7 +33,7 @@ import {
   type Slot,
 } from "@dawa/core";
 import { ApiError, api } from "../api";
-import { Button, Chip, CueMark, Icon, MedicineCard, MicButton, Said, Shell, rememberPatient, slotLabel, useConfig, useDialog } from "../components/ui";
+import { Button, Chip, CueMark, Icon, LanguageSwitch, MedicineCard, MicButton, PATIENT_LABELS, Said, Shell, rememberPatient, slotLabel, useConfig, useDialog, useLanguage } from "../components/ui";
 import { engines, listen, speak, stopSpeaking } from "../voice/speech";
 
 /*
@@ -47,19 +46,6 @@ import { engines, listen, speak, stopSpeaking } from "../voice/speech";
  */
 
 /* ---------- things the family can tap ---------- */
-
-/**
- * What the family calls the patient. Written in each language a call can be in, because the
- * name is spoken inside a call sentence: "Papa ko subah ki dawa de dijiye."
- */
-const LABELS: Array<Record<LangCode, string>> = [
-  { hi: "पापा", en: "Papa" },
-  { hi: "माँ", en: "Maa" },
-  { hi: "दादा", en: "Dada" },
-  { hi: "दादी", en: "Dadi" },
-  { hi: "नाना", en: "Nana" },
-  { hi: "नानी", en: "Nani" },
-];
 
 /** Sentences a medicine giver really says, for showing the flow with no microphone. */
 const SAMPLE_MEDICINES: Record<LangCode, string[]> = {
@@ -153,7 +139,6 @@ function titleOf(s: CounterState): string {
 
 const qty = (n: number) => (n === 0.5 ? "½" : n === 1.5 ? "1½" : String(n));
 const spaced = (phone: string) => (phone.length === 10 ? `${phone.slice(0, 5)} ${phone.slice(5)}` : phone);
-const gloss = (line: CounterLine, pack: Pack) => (pack.code === "en" ? undefined : renderCounterLine(line, en));
 
 /** A realistic answer to the question on screen, so the whole flow can be shown by tapping. */
 function sampleFor(s: CounterState, pack: Pack): { answer: CounterAnswer; shown: string } | null {
@@ -167,7 +152,7 @@ function sampleFor(s: CounterState, pack: Pack): { answer: CounterAnswer; shown:
     case "final":
       return said(pack.chips.confirm);
     case "label":
-      return { answer: { label: LABELS[0] }, shown: LABELS[0][pack.code] };
+      return { answer: { label: PATIENT_LABELS[0] }, shown: PATIENT_LABELS[0][pack.code] };
     case "language":
       return said(pack.hear.languages.hi[0]);
     case "pehchaan":
@@ -198,8 +183,8 @@ type Saving = { status: "idle" | "saving" } | { status: "failed"; message: strin
 /* ---------- the page ---------- */
 
 export function Counter() {
-  /** The language the page speaks to the family and the medicine giver. Not the patient's. */
-  const [ui, setUi] = useState<LangCode>("hi");
+  /** The language the page speaks to the family and the medicine giver: the app's. Not the patient's. */
+  const { lang, pack, nameOf } = useLanguage();
   const [conv, setConv] = useState<CounterState | null>(null);
   const [mic, setMic] = useState<"idle" | "speaking" | "listening">("idle");
   const [noMic, setNoMic] = useState(false);
@@ -221,8 +206,6 @@ export function Counter() {
   const typedBox = useRef<HTMLTextAreaElement>(null);
   const landTimer = useRef<number | null>(null);
   const top = useRef<HTMLDivElement>(null);
-
-  const pack = getPack(ui);
 
   const put = (next: CounterState | null) => {
     convRef.current = next;
@@ -296,7 +279,7 @@ export function Counter() {
       stopSpeaking();
     };
     // a new turn, or the same turn in the other language
-  }, [turn, ui]);
+  }, [turn, lang]);
 
   // On a phone the next question can be off the top of the screen after a tap lower down.
   useEffect(() => {
@@ -393,9 +376,9 @@ export function Counter() {
     put(null);
   }
 
-  if (!conv) return <StartScreen ui={ui} onLanguage={setUi} onStart={start} needsPin={Boolean(config?.counter.pin) && !unlocked} onUnlock={unlock} />;
+  if (!conv) return <StartScreen onStart={start} needsPin={Boolean(config?.counter.pin) && !unlocked} onUnlock={unlock} />;
 
-  const callPack = getPack(conv.language ?? ui);
+  const callPack = getPack(conv.language ?? lang);
   const reading = conv.step === "final" && !conv.readOut;
   const busy = saving.status === "saving";
   const canAnswer = conv.say.length > 0 && conv.step !== "saved" && !reading;
@@ -447,12 +430,11 @@ export function Counter() {
     }, LANDING_MS);
   }
 
-  /** A one-tap answer, in the counter language with the English underneath. */
+  /** A one-tap answer, in the app's language. */
   const answerChip = (key: "confirm" | "reject" | "done" | "yes" | "noMore", icon?: "check" | "x") => (
     <Chip onClick={() => tapSaid(pack.chips[key])} className="min-h-12 px-5">
       {icon ? <Icon name={icon} size={17} /> : null}
       <span className="native">{pack.chips[key]}</span>
-      {ui !== "en" ? <span className="text-[0.82rem] font-[520] text-muted">{en.chips[key]}</span> : null}
     </Chip>
   );
 
@@ -460,7 +442,7 @@ export function Counter() {
 
   return (
     <Shell>
-      <div ref={top} className="scroll-mt-20">
+      <div ref={top} className="scroll-mt-4 sm:scroll-mt-20">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <ol className="flex items-center gap-1.5 text-[0.84rem] font-[640]" aria-label="Progress">
             {PHASES.map((name, i) => {
@@ -477,14 +459,11 @@ export function Counter() {
               );
             })}
           </ol>
-          <div className="flex items-center gap-2">
-            <LanguageSwitch ui={ui} onChange={setUi} />
-            {conv.step !== "saved" ? (
-              <button type="button" onClick={() => void startAgain()} disabled={busy} className="rounded-full px-3 py-2 text-[0.86rem] font-[620] text-muted hover:bg-ink/6 hover:text-ink disabled:opacity-45">
-                Start again
-              </button>
-            ) : null}
-          </div>
+          {conv.step !== "saved" ? (
+            <button type="button" onClick={() => void startAgain()} disabled={busy} className="rounded-full px-3 py-2 text-[0.86rem] font-[620] text-muted hover:bg-ink/6 hover:text-ink disabled:opacity-45">
+              Start again
+            </button>
+          ) : null}
         </div>
 
         <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start">
@@ -497,10 +476,7 @@ export function Counter() {
                 // "This medicine: ..." says which strip to pick up. The other lines said first are warnings.
                 <div key={i} className={`animate-rise flex items-start gap-2.5 rounded-2xl px-4 py-3 ${line.t === "thisMedicine" ? "bg-teal-soft text-teal-deep" : "bg-amber-soft text-amber"}`}>
                   <Icon name={line.t === "thisMedicine" ? "check" : "alert"} size={18} className="mt-1 shrink-0" />
-                  <p className="native text-[1rem] font-[600]">
-                    {say(line)}
-                    {gloss(line, pack) ? <span className="mt-0.5 block text-[0.86rem] font-[500] opacity-80">{gloss(line, pack)}</span> : null}
-                  </p>
+                  <p className="native text-[1rem] font-[600]">{say(line)}</p>
                 </div>
               ))}
 
@@ -511,24 +487,21 @@ export function Counter() {
                 </div>
               ) : conv.step === "final" ? (
                 <>
-                  <Said text={say({ t: "finalIntro", count: conv.medicines.length })} gloss={gloss({ t: "finalIntro", count: conv.medicines.length }, pack)} />
+                  <Said text={say({ t: "finalIntro", count: conv.medicines.length })} />
                   <ol className="grid gap-2">
                     {conv.medicines.map((medicine, i) => (
                       <li key={i} className="flex gap-3 rounded-2xl border border-line bg-white px-4 py-3">
                         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-teal-soft text-[0.86rem] font-[720] text-teal-deep">{i + 1}</span>
-                        <p className="native min-w-0 text-[1.02rem] font-[600] break-words">
-                          {say({ t: "readBack", medicine })}
-                          {gloss({ t: "readBack", medicine }, pack) ? <span className="mt-0.5 block text-[0.86rem] font-[450] text-muted">{gloss({ t: "readBack", medicine }, pack)}</span> : null}
-                        </p>
+                        <p className="native min-w-0 text-[1.02rem] font-[600] break-words">{say({ t: "readBack", medicine })}</p>
                       </li>
                     ))}
                   </ol>
-                  <Said big tone="teal" text={say({ t: "finalConfirm" })} gloss={gloss({ t: "finalConfirm" }, pack)} />
+                  <Said big tone="teal" text={say({ t: "finalConfirm" })} />
                 </>
               ) : conv.step === "confirmed" ? (
                 <SavingCard saving={saving} onRetry={() => void savePlan(conv)} onChange={() => { setSaving({ status: "idle" }); apply(counterReopen); }} />
               ) : main ? (
-                <Said big tone="teal" text={say(main)} gloss={gloss(main, pack)} />
+                <Said big tone="teal" text={say(main)} />
               ) : null}
             </div>
 
@@ -570,15 +543,14 @@ export function Counter() {
 
               {conv.step === "label" ? (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {LABELS.map((label) => (
+                  {PATIENT_LABELS.map((label) => (
                     <button
                       key={label.en}
                       type="button"
-                      onClick={() => tap({ label }, label[ui])}
-                      className="flex min-h-16 flex-col items-center justify-center rounded-2xl border border-ink/15 bg-white px-3 py-2 transition-colors hover:border-teal"
+                      onClick={() => tap({ label }, label[lang])}
+                      className="native flex min-h-14 items-center justify-center rounded-2xl border border-ink/15 bg-white px-3 py-2 text-[1.2rem] font-[660] transition-colors hover:border-teal"
                     >
-                      <span className="native text-[1.2rem] font-[660]">{label[ui]}</span>
-                      <span className="text-[0.82rem] text-muted">{ui === "en" ? label.hi : label.en}</span>
+                      {label[lang]}
                     </button>
                   ))}
                 </div>
@@ -586,15 +558,11 @@ export function Counter() {
 
               {conv.step === "language" ? (
                 <div className="flex flex-wrap gap-2">
-                  {LANGUAGES.map((code) => {
-                    const p = getPack(code);
-                    return (
-                      <Chip key={code} onClick={() => tap({ language: code }, p.nativeName)} className="min-h-12 px-5">
-                        <span className="native">{p.nativeName}</span>
-                        {p.name !== p.nativeName ? <span className="text-[0.82rem] font-[520] text-muted">{p.name}</span> : null}
-                      </Chip>
-                    );
-                  })}
+                  {LANGUAGES.map((code) => (
+                    <Chip key={code} onClick={() => tap({ language: code }, nameOf(code))} className="min-h-12 px-5">
+                      <span className="native">{nameOf(code)}</span>
+                    </Chip>
+                  ))}
                 </div>
               ) : null}
 
@@ -655,7 +623,7 @@ export function Counter() {
                 <div className="rounded-2xl border border-line bg-white px-4 py-3">
                   <p className="text-[0.88rem] text-muted">The medicine giver says when and how much, the way they always do. Shorthand works too:</p>
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    {ALSO_UNDERSTOOD[ui].map((text) => (
+                    {ALSO_UNDERSTOOD[lang].map((text) => (
                       <button key={text} type="button" onClick={() => tapSaid(text)} className="native rounded-full bg-paper px-3 py-1.5 text-[0.9rem] font-[600] hover:bg-teal-soft hover:text-teal-deep">
                         {text}
                       </button>
@@ -663,7 +631,7 @@ export function Counter() {
                   </div>
                   <p className="mt-3 border-t border-line pt-2.5 text-[0.86rem] leading-relaxed text-muted">
                     <span className="font-[650] text-ink/80">Dictating with Wispr Flow or a voice keyboard?</span> Put the cursor in the box below and say all the medicines in one go. Say{" "}
-                    <span className="native font-[600] text-ink/80">{ui === "en" ? "“next medicine”" : "“agli dawa”"}</span> between two medicines. Each one is still marked and read back on its own.
+                    <span className="native font-[600] text-ink/80">{lang === "en" ? "“next medicine”" : "“agli dawa”"}</span> between two medicines. Each one is still marked and read back on its own.
                   </p>
                 </div>
               ) : null}
@@ -677,7 +645,6 @@ export function Counter() {
                     return (
                       <Chip key={text} onClick={() => tapSaid(text)} className="min-h-12 px-5">
                         <span className="native">{slots.map((slot) => pack.slot(slot)).join(" + ")}</span>
-                        {ui !== "en" ? <span className="text-[0.82rem] font-[520] text-muted">{slots.map((slot) => en.slot(slot)).join(" + ")}</span> : null}
                       </Chip>
                     );
                   })}
@@ -690,7 +657,7 @@ export function Counter() {
               {conv.step === "readBack" && main?.t === "confirmMedicine" ? (
                 <MedicineCard
                   med={main.medicine}
-                  pack={callPack}
+                  pack={pack}
                   index={conv.medicines.length}
                   footer={conv.draft?.parsed.days === null ? <p className="mt-3 border-t border-line pt-2.5 text-[0.84rem] text-muted">The number of days was not said, so this is {DEFAULT_DAYS} days.</p> : undefined}
                 />
@@ -791,8 +758,8 @@ export function Counter() {
             <h2 className="text-[1.02rem] font-[700]">{conv.step === "saved" ? "The saved plan" : "Plan so far"}</h2>
             <dl className="mt-3 grid gap-x-4 gap-y-1.5 rounded-card border border-line bg-white px-5 py-4 text-[0.93rem] [grid-template-columns:auto_minmax(0,1fr)]">
               <Row name="Number" value={conv.phone ? <span className="tabular-nums">{spaced(conv.phone)}</span> : null} />
-              <Row name="Patient" value={conv.label ? <span className="native">{conv.label[conv.language ?? ui]}</span> : null} />
-              <Row name="Calls in" value={conv.language ? <span className="native">{getPack(conv.language).nativeName}</span> : null} />
+              <Row name="Patient" value={conv.label ? <span className="native">{conv.label[lang]}</span> : null} />
+              <Row name="Calls in" value={conv.language ? <span className="native">{nameOf(conv.language)}</span> : null} />
               <Row name="Calls go to" value={conv.pehchaan || conv.callTo === "helper" ? (conv.callTo === "helper" ? "The person who gives the medicine" : "The patient") : null} />
               <Row name="Recognised by" value={conv.pehchaan ? CUE_OPTIONS.find((o) => o.kind === conv.pehchaan)?.title : null} />
             </dl>
@@ -801,7 +768,7 @@ export function Counter() {
                 <MedicineCard
                   key={`${medicine.cue.kind}:${medicine.cue.value}:${i}`}
                   med={medicine}
-                  pack={callPack}
+                  pack={pack}
                   index={i}
                   onRemove={conv.step === "confirmed" || conv.step === "saved" ? undefined : () => apply((s) => counterRemove(s, i))}
                 />
@@ -823,37 +790,7 @@ export function Counter() {
 
 /* ---------- pieces ---------- */
 
-function LanguageSwitch({ ui, onChange }: { ui: LangCode; onChange: (code: LangCode) => void }) {
-  return (
-    <div role="group" aria-label="Counter language" className="inline-flex rounded-full border border-ink/15 bg-white p-1">
-      {LANGUAGES.map((code) => (
-        <button
-          key={code}
-          type="button"
-          aria-pressed={ui === code}
-          onClick={() => onChange(code)}
-          className={`native min-h-9 rounded-full px-3.5 text-[0.9rem] font-[640] transition-colors ${ui === code ? "bg-teal text-white" : "text-ink/70 hover:text-ink"}`}
-        >
-          {getPack(code).nativeName}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function StartScreen({
-  ui,
-  onLanguage,
-  onStart,
-  needsPin,
-  onUnlock,
-}: {
-  ui: LangCode;
-  onLanguage: (code: LangCode) => void;
-  onStart: () => void;
-  needsPin: boolean;
-  onUnlock: (pin: string) => Promise<string | null>;
-}) {
+function StartScreen({ onStart, needsPin, onUnlock }: { onStart: () => void; needsPin: boolean; onUnlock: (pin: string) => Promise<string | null> }) {
   const canListen = engines().listen !== "none";
   const [pin, setPin] = useState("");
   const [wrong, setWrong] = useState<string | null>(null);
@@ -889,11 +826,14 @@ function StartScreen({
           ))}
         </ol>
 
+        {/* The language decides what the page says and what it can understand, so it is asked here too, before Start. */}
         <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="text-[0.95rem] font-[620]">The page speaks to you in</span>
-          <LanguageSwitch ui={ui} onChange={onLanguage} />
+          <span className="text-[0.98rem] font-[620]">This page speaks and listens in</span>
+          <LanguageSwitch />
         </div>
-        <p className="mt-1.5 text-[0.86rem] text-muted">The patient's own language, for the calls, is asked later.</p>
+        <p className="mt-1.5 text-[0.88rem] leading-relaxed text-muted">
+          The medicine giver should speak this language. It is the language of the whole app: the same switch is at the top right. The patient's own language, for the calls, is asked later.
+        </p>
 
         {needsPin ? (
           <form onSubmit={tryPin} className="mt-7 max-w-[26rem] rounded-card border border-line bg-white px-5 py-4">
@@ -1027,7 +967,7 @@ function MarkStep({
             >
               <span className="size-9 rounded-full border-2" style={{ background: COLOUR_HEX[colour], borderColor: colour === "white" ? "#9aa1ab" : "#fff", boxShadow: "0 0 0 1px #c9ced6" }} />
               <span className="native text-[0.9rem] leading-tight font-[620]">{word}</span>
-              <span className="text-[0.72rem] leading-none text-muted">{used({ kind: "colour", value: colour }) ? "used" : pack.code === "en" ? " " : colour}</span>
+              <span className="text-[0.72rem] leading-none text-muted">{used({ kind: "colour", value: colour }) ? "used" : " "}</span>
             </button>
           );
         })}
