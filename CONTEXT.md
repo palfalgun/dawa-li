@@ -704,6 +704,10 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
   app itself, so the page still needs nothing from the internet.
 - **29 Nov** The pictures of the three steps arrive in pieces and then close up into the
   whole screen. Left in pieces, the gaps cut through the words on a screen.
+- **29 Nov** In demo mode the menu's Phone and Family links stay on the patient whose page
+  is open, and lead to the sample patient from anywhere else. Before, they always led to
+  the sample patient, so from the phone page of a plan recorded with one's own number
+  "Family" showed somebody else's day.
 - **29 Nov** The calling agent gets two more sentences from us: `opening`, so its own first
   line is ours even without the override, and `reply_who` ("Main dawa yaad dilane wala
   computer sahayak hoon..."), so "who is this, a person or a machine?" gets a true answer

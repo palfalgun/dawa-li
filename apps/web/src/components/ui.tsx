@@ -152,8 +152,11 @@ export function rememberedPatient(): string | null {
 export function usePatientLinks(): string | null {
   const { config } = useConfig();
   const { pathname } = useLocation();
-  if (!config || config.demoMode) return "sample";
-  return pathname.match(/^\/(?:phone|family)\/([^/]+)/)?.[1] ?? rememberedPatient();
+  // The patient whose page is open stays the menu's patient: from the phone page of a plan
+  // recorded with one's own number, "Family" must not jump to the sample patient.
+  const open = pathname.match(/^\/(?:phone|family)\/([^/]+)/)?.[1];
+  if (!config || config.demoMode) return open ?? "sample";
+  return open ?? rememberedPatient();
 }
 
 /* ---------- icons ---------- */
