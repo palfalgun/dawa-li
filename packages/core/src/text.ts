@@ -87,9 +87,11 @@ export function digitsOnly(input: string, digitWords?: Record<string, number>): 
   return out;
 }
 
-let counter = 0;
-/** Short ids that sort by creation time. */
+/**
+ * Ids that sort by creation time and cannot be guessed. A patient's id is in the link to the
+ * family's page and to the phone page, and that link is all that protects them.
+ */
 export function newId(prefix: string): string {
-  counter = (counter + 1) % 1296;
-  return `${prefix}_${Date.now().toString(36)}${counter.toString(36).padStart(2, "0")}${Math.random().toString(36).slice(2, 5)}`;
+  const random = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => (b % 36).toString(36)).join("");
+  return `${prefix}_${Date.now().toString(36)}${random}`;
 }
