@@ -683,29 +683,43 @@ function PatientPhone({ id }: { id: string }) {
         ) : null}
       </header>
 
-      {/* Where the visitor is, and the way to every control for someone who knows the page. */}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <ol className="flex items-center gap-1.5 text-[0.84rem] font-[640]" aria-label={t.counter.progress}>
-          {w.steps.map((name, i) => {
-            const done = finished || i < at;
-            const here = !finished && i === at;
-            return (
-              <li key={name} aria-current={here ? "step" : undefined} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${here ? "bg-ink text-white" : done ? "bg-teal-soft text-teal-deep" : "bg-ink/6 text-muted"}`}>
-                {done ? <Icon name="check" size={14} /> : <span className="tabular-nums">{i + 1}</span>}
-                <span className={here ? "" : "max-sm:sr-only"}>{name}</span>
-              </li>
-            );
-          })}
-        </ol>
-        <button
-          type="button"
-          aria-expanded={allControls}
-          aria-controls={controlsId}
-          onClick={() => showAllControls(!allControls)}
-          className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-[0.9rem] font-[640] transition-colors ${allControls ? "bg-ink/8 text-ink" : "text-ink/75 hover:bg-ink/6 hover:text-ink"}`}
-        >
-          {w.allControls} <Icon name="arrow" size={16} className={`transition-transform ${allControls ? "-rotate-90" : "rotate-90"}`} />
-        </button>
+      {/*
+        The two ways the page can be laid out, both named, and the one in use is the dark one: step by step,
+        which shows where the visitor is, or all controls, which says what it lays out.
+      */}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+        {allControls ? (
+          <p className="flex min-h-9 items-center gap-2 text-[0.92rem] font-[600] text-ink/75">
+            <Icon name="clock" size={17} className="shrink-0 text-teal" /> {demo ? w.allNoteDemo : w.allNoteLive}
+          </p>
+        ) : (
+          <ol className="flex items-center gap-1.5 text-[0.84rem] font-[640]" aria-label={t.counter.progress}>
+            {w.steps.map((name, i) => {
+              const done = finished || i < at;
+              const here = !finished && i === at;
+              return (
+                <li key={name} aria-current={here ? "step" : undefined} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${here ? "bg-ink text-white" : done ? "bg-teal-soft text-teal-deep" : "bg-ink/6 text-muted"}`}>
+                  {done ? <Icon name="check" size={14} /> : <span className="tabular-nums">{i + 1}</span>}
+                  <span className={here ? "" : "max-sm:sr-only"}>{name}</span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        <div role="group" aria-label={w.viewLabel} className="inline-flex shrink-0 rounded-full border border-ink/15 bg-white p-1">
+          {[false, true].map((all) => (
+            <button
+              key={String(all)}
+              type="button"
+              aria-pressed={allControls === all}
+              aria-controls={all ? controlsId : undefined}
+              onClick={() => showAllControls(all)}
+              className={`min-h-9 rounded-full px-3.5 text-[0.88rem] font-[640] transition-colors ${allControls === all ? "bg-ink text-white" : "text-ink/70 hover:text-ink"}`}
+            >
+              {all ? w.allControls : w.stepByStep}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* On a wide screen the phone and the controls stay put while a long call scrolls between them. */}

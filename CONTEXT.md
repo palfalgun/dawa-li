@@ -5,11 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 30 Nov 2026, 2:50 am IST (at the pharmacy, "Tap to speak" leads into Wispr
-Flow where the page has no microphone of its own. The idea deck has its team page and a confirmed
-go-to-market plan; it still waits for a true line on how Wispr Flow was used. The phone page
-leads a first visitor one step at a time, with every control behind "All controls", and
-every page has the one wide frame and fills it).
+Last updated: 30 Nov 2026, 2:51 am IST (the whole site follows the one language switch, labels
+included; the phone page has a two-way switch, "Step by step" or "All controls").
 
 ---
 
@@ -358,8 +355,11 @@ the choice. **It opens in English**, so that anyone who starts the app can read 
   app in English the phone page says so, and shows what the call says in English. What
   the patient answered is shown as it was heard. A tapped answer sends the patient's own
   word ("हाँ"), whatever the button reads.
-- **Labels, buttons and hints stay in English** in both settings. Putting them into Hindi
-  is about 300 strings and needs a Hindi reader's review (section 10).
+- **Labels, buttons and hints follow it too** (30 Nov). They are all in one file,
+  `apps/web/src/words.tsx`, English and Hindi; a Hindi line missing for an English one fails
+  the type check. The Hindi was written by the teammate's session and still wants a Hindi
+  reader's review. The pharmacy's start screen has no switch of its own any more: it says
+  which language the page speaks and listens in, and points to the one at the top right.
 - **The patient's name** is stored once, as the calls say it ("पापा"). The pages show the
   six names the counter offers in the app's language (`PATIENT_LABELS`, `labelOf`), and put
   the name into English inside an alert's English text.
@@ -439,9 +439,11 @@ a call to make now); step 2, the ringing phone to answer; step 3, the call's wor
 answers; then how the call ended, with two things to do next: see what the family sees, or
 hear another call. Three pills at the top show the step. Everything else the page can do
 (the whole demo clock, calls of every kind, the practice call, the real phone, the reset)
-is laid out by **"All controls"**, at the top right of the page. The browser remembers
-whether that is open (`dawa.phone.controls`). With it open the page is as it was before,
-and the first step's card gives way to the old "No call right now" box.
+is laid out by **"All controls"**: a two-way switch at the top right of the page reads
+**"Step by step | All controls"**, and the one in use is dark. In "All controls" the step pills
+give way to one line saying what is laid out. The browser remembers the choice
+(`dawa.phone.controls`). With "All controls" the page is as it was before, and the first
+step's card gives way to the old "No call right now" box.
 
 **Every page has the one frame** (`Shell` in `ui.tsx`, 76rem wide), so the name and the menu
 stay where they are from page to page. A page fills it. On a wide screen the pharmacy's
@@ -871,6 +873,12 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **30 Nov** The language switch at the top right is the only one, and the whole site follows
+  it, labels and buttons included. The teammate asked for it. The frame is 92rem wide: on
+  the teammate's screen (1535 px) the 76rem frame left about 180 px empty on each side.
+- **30 Nov** The phone page's two layouts are named side by side, "Step by step | All
+  controls", in place of one "All controls" button that changed the page without saying
+  which layout it was in. The teammate found that confusing.
 - **30 Nov** At the pharmacy, "Tap to speak" leads into Wispr Flow where the page has no
   microphone of its own. Falgun tried the page on a phone at the laptop's address: the page
   got no microphone there, and Flow's bubble showed only once the text box was tapped. A
@@ -1143,8 +1151,6 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - Should the app open in English or in Hindi? English was chosen so that every judge can
   read the screens. A counter in real use would rather open in Hindi. It is one line
   (`OPENS_IN` in `ui.tsx`).
-- Should the labels, buttons and hints be in Hindi too when the app is set to Hindi? About
-  300 strings, and a Hindi reader has to review them.
 - The patient's name is stored once, in the language of the calls. Should the plan carry it
   in each language instead, so that no page has to look it up? That changes `patient.label`,
   which the server and the calls use.
