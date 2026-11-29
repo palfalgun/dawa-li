@@ -2,16 +2,19 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { PatientSummary } from "@dawa/core";
 import { api } from "../api";
-import { Icon, ServicePills, Shell, useConfig, usePatientLinks } from "../components/ui";
+import { Icon, ServicePills, Shell, useConfig, useLanguage, usePatientLinks } from "../components/ui";
 
-/** For someone who has just started the app and has a minute. Demo mode only: it leans on the sample patient. */
-const TRY = [
+/**
+ * For someone who has just started the app and has a minute. Demo mode only: it leans on the
+ * sample patient. `yes` is the answer button as the phone page shows it in the app's language.
+ */
+const tryIt = (yes: string) => [
   {
     to: "/phone/sample",
     title: "Hear the call",
     body: (
       <>
-        Open the patient's phone, press <b>8:00 am</b>, then <b>Answer</b>. Say "haan", or tap <b className="native">हाँ</b>.
+        Open the patient's phone, press <b>8:00 am</b>, then <b>Answer</b>. Say "haan", or tap <b className="native">{yes}</b>.
       </>
     ),
   },
@@ -67,6 +70,7 @@ export function Home() {
   // Demo mode shows the sample patient. Live, the doors lead to the plan this browser recorded, once there is one.
   const patient = usePatientLinks();
   const { config } = useConfig();
+  const { pack, labelOf } = useLanguage();
   const doors = DOORS.map((d) => (d.to === "/counter" ? d : patient ? { ...d, to: d.to.replace("sample", patient) } : { ...d, to: "/counter", cta: "Record a plan first" }));
 
   return (
@@ -110,7 +114,7 @@ export function Home() {
           <h2 className="text-[1.05rem] font-[700]">Try it in a minute</h2>
           <p className="mt-1 text-[0.93rem] text-muted">No microphone is needed: every question can also be answered by tapping.</p>
           <ol className="mt-4 grid gap-x-6 gap-y-4 md:grid-cols-3">
-            {TRY.map((step, i) => (
+            {tryIt(pack.chips.yes).map((step, i) => (
               <li key={step.to} className="flex gap-3">
                 <span className="grid size-7 shrink-0 place-items-center rounded-full bg-teal-soft text-[0.86rem] font-[720] text-teal-deep">{i + 1}</span>
                 <p className="min-w-0 text-[0.95rem] leading-relaxed text-muted">
@@ -152,7 +156,7 @@ export function Home() {
             {others.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-3 rounded-card border border-line bg-white px-5 py-4">
                 <span>
-                  <span className="native font-[660]">{p.label}</span>
+                  <span className="native font-[660]">{labelOf(p.label)}</span>
                   <span className="ml-2 text-[0.9rem] text-muted">
                     {p.phone} · {p.medicines} medicines
                   </span>
