@@ -68,35 +68,49 @@ export const en: Pack = {
     hello: "Hello.",
     intro: "I am a computer helper that reminds you about your medicines. Your family set me up.",
     timeNow: {
-      morning: "It is 8 in the morning.",
-      afternoon: "It is 2 in the afternoon.",
-      night: "It is 9 at night.",
+      morning: "It is 8 in the morning, time for your medicine.",
+      afternoon: "It is 2 in the afternoon, time for your medicine.",
+      night: "It is 9 at night, time for your medicine.",
     },
-    dose(c, slot, qty, f) {
+    doseCount: (n, give = false) => `There are ${count(n)} medicines to ${give ? "give" : "take"} now.`,
+    dose(c, slot, qty, f, place = { nth: 0, of: 1, give: false }) {
       const tail = food(f) ? `, ${food(f)}` : "";
-      return c.kind === "look" || c.kind === "purpose"
-        ? `${cap(cue(c, "name", slot))}: ${tablets(qty)}${tail}.`
-        : `${cap(tablets(qty))} ${cue(c, "from", slot)}${tail}.`;
+      // Alone, the sentence says what to do: "Take one tablet from ...". Among others the
+      // count before them said it, and they run on: "One tablet from ... And one from ... as well."
+      const alone = place.of <= 1;
+      const later = place.nth > 0;
+      // only the last one is joined on with "and"
+      const last = later && place.nth === place.of - 1;
+      const verb = place.give ? "give" : "take";
+      if (c.kind === "look" || c.kind === "purpose") {
+        const name = cue(c, "name", slot);
+        if (alone) return `${cap(name)}: ${verb} ${tablets(qty)}${tail}.`;
+        if (!later) return `${cap(name)}: ${tablets(qty)}${tail}.`;
+        return last ? `And ${name} as well: ${tablets(qty)}${tail}.` : `${cap(name)} as well: ${tablets(qty)}${tail}.`;
+      }
+      const from = cue(c, "from", slot);
+      if (alone) return `${cap(verb)} ${tablets(qty)} ${from}${tail}.`;
+      if (!later) return `${cap(tablets(qty))} ${from}${tail}.`;
+      return last ? `And ${tablets(qty)} ${from} as well${tail}.` : `${cap(tablets(qty))} ${from} as well${tail}.`;
     },
-    boxDose(slot, strips, qty, f) {
+    boxDose(slot, strips, qty, f, give = false) {
       const tail = food(f) ? `, ${food(f)}` : "";
-      return strips > 1
-        ? `${cap(tablets(qty))} from each strip in the ${SLOT[slot]} box${tail}.`
-        : `${cap(tablets(qty))} from the ${SLOT[slot]} box${tail}.`;
+      const verb = give ? "Give" : "Take";
+      return strips > 1 ? `${verb} ${tablets(qty)} from each strip in the ${SLOT[slot]} box${tail}.` : `${verb} ${tablets(qty)} from the ${SLOT[slot]} box${tail}.`;
     },
     ask: "Did you take your medicine?",
-    yes: "Very good. Thank you.",
-    later: "All right. I will call again in half an hour.",
-    repeatLead: "Listen again.",
-    unwell: "I am telling your family now. Please see a doctor.",
-    unclear: "If you have taken your medicine, say yes.",
-    giveUp: "All right. I will call again in a little while.",
+    yes: "Very good. Please take care. Goodbye.",
+    later: "That is all right. I will call again in half an hour.",
+    repeatLead: "Of course. I will say it again.",
+    unwell: "Please do not worry. I am telling your family right now. Do see a doctor.",
+    unclear: "Sorry, I could not hear that clearly. If you have taken your medicine, say yes.",
+    giveUp: "That is all right. I will call again later.",
     practiceIntro: "First, let us practise finding your medicines.",
     practiceAsk: (c, slot) => `Pick up ${cue(c, "name", slot)}. Say yes when you have it.`,
     practiceOk: "Very good.",
     practiceDone: "You found every medicine. I will call at medicine time. Thank you.",
-    practiceFail: "That is all right. I am telling your family.",
-    helperLead: (label, slot) => `Please give ${label} the ${SLOT[slot]} medicine.`,
+    practiceFail: "That is all right. I will tell your family.",
+    helperLead: (label, slot) => `It is time for ${label}'s ${SLOT[slot]} medicine.`,
     helperAsk: "Have you given it?",
   },
 
@@ -166,7 +180,9 @@ export const en: Pack = {
       "no", "nope", "not", "not yet", "not now", "later", "wait", "i will", "i'll take", "will take", "haven't", "have not", "didn't", "did not",
       "not taken", "going to", "in a while", "after food", "after eating",
     ],
-    repeat: ["what", "which", "which one", "repeat", "again", "say again", "pardon", "sorry", "didn't hear", "did not hear", "can't hear", "cannot hear", "didn't understand", "did not understand"],
+    repeat: ["what", "which", "which one", "repeat", "again", "say again", "pardon", "sorry", "didn't hear", "did not hear", "can't hear", "cannot hear", "didn't understand", "did not understand",
+      // Picking up the phone is not an answer: "hello?", "yes, speaking", "yes, go ahead".
+      "hello", "hallo", "who", "who is this", "speaking", "go ahead", "go on", "tell me", "listening"],
     unwell: [
       "dizzy", "dizziness", "vomit", "vomiting", "pain", "chest", "fell", "fall", "fallen", "unwell", "sick", "weak", "weakness", "breath", "breathless",
       "faint", "fainted", "sweating", "not feeling well", "feeling bad", "feel bad", "took twice", "taken twice", "took it twice", "taken it twice", "twice", "two times", "took two", "double", "wrong tablet", "wrong medicine", "too many",

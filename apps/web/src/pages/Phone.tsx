@@ -24,7 +24,7 @@ import { engines, listen, ringtone, speak, stopSpeaking } from "../voice/speech"
  * same call flow a real phone call does.
  *
  * Three things this page must get right:
- *   - It never listens while it speaks, or it would hear its own "Dawa li?".
+ *   - It never listens while it speaks, or it would hear its own "Dawa le li?".
  *   - A microphone that is missing or blocked is not the patient staying silent.
  *   - Everything spoken is also shown, so the page works with the sound off.
  */
@@ -39,11 +39,17 @@ const MIC_FAILED_MS = 1200;
 const TAP_WAIT_MS = 20_000;
 /**
  * A breath between the call's last word and opening the microphone. The loudspeaker is still
- * sounding for a moment, and "ली", the end of "दवा ली?", is a word we count as yes.
+ * sounding for a moment, and "ली", the end of "दवा ले ली?", is a word we count as yes.
  */
 const SETTLE_MS = 350;
 const POLL_MS = 1200;
 const REAL_POLL_MS = 3000;
+/**
+ * How long the page waits for a real call's result before it offers a way out. Sarvam's
+ * record of a call comes a minute or so after the call ends. Stopping before then closes the
+ * call as "no clear answer" and throws away what was really said.
+ */
+const GIVE_UP_AFTER_S = 180;
 
 type Stage =
   | "idle" // waiting for a call
@@ -636,17 +642,7 @@ function PatientPhone({ id }: { id: string }) {
               </div>
             ) : null}
 
-            {stage === "real" ? (
-              <div className="animate-rise rounded-card border border-teal/30 bg-teal-soft px-5 py-5">
-                <p className="text-[1.25rem] leading-tight font-[720] text-teal-deep">Calling the real phone…</p>
-                <p className="mt-1.5 text-[0.95rem] text-ink/75">
-                  {call?.status === "ringing" ? "Placing the call to" : "Sarvam is calling"} the phone ending {phoneEnd}. What was said comes back a minute or two after the call ends.
-                </p>
-                <Button look="outline" onClick={stopWaiting} className="mt-4">
-                  Stop waiting
-                </Button>
-              </div>
-            ) : null}
+            {stage === "real" ? <RealCallWait key={call?.id} placing={call?.status === "ringing"} phoneEnd={phoneEnd} onGiveUp={stopWaiting} /> : null}
 
             {stage === "elsewhere" && call ? (
               <div className="rounded-card border border-line bg-white px-5 py-5">
@@ -968,5 +964,38 @@ function Countdown({ ms }: { ms: number }) {
     <span aria-hidden="true" className="mt-3 block h-1 overflow-hidden rounded-full bg-ink/8">
       <span ref={bar} className="block h-full origin-left bg-teal" />
     </span>
+  );
+}
+
+/**
+ * Shown while a real phone is being called. The result comes by itself, so the way out is
+ * offered only when it is clearly late: giving up early loses what was said on the call.
+ */
+function RealCallWait({ placing, phoneEnd, onGiveUp }: { placing: boolean; phoneEnd: string; onGiveUp: () => void }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const began = Date.now();
+    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - began) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <div className="animate-rise rounded-card border border-teal/30 bg-teal-soft px-5 py-5">
+      <p className="text-[1.25rem] leading-tight font-[720] text-teal-deep">Calling the real phone…</p>
+      <p className="mt-1.5 text-[0.95rem] text-ink/75">
+        {placing ? "Placing the call to" : "Sarvam is calling"} the phone ending {phoneEnd}. Pick it up and answer. When the call is over, what was said appears here by itself, usually
+        within a minute. Keep this page open.
+      </p>
+      <p role="timer" className="mt-2 text-[0.92rem] font-[640] text-teal-deep tabular-nums">
+        Waiting {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+      </p>
+      {seconds >= GIVE_UP_AFTER_S ? (
+        <div className="mt-3 border-t border-teal/20 pt-3">
+          <p className="text-[0.9rem] text-ink/75">This is taking long. Giving up frees the line, but what was said on this call will not be recorded.</p>
+          <Button look="outline" onClick={onGiveUp} className="mt-3">
+            Give up on this call
+          </Button>
+        </div>
+      ) : null}
+    </div>
   );
 }

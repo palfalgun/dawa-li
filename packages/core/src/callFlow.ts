@@ -16,8 +16,10 @@ export type Line =
   | { t: "hello" | "intro" | "ask" | "yes" | "later" | "repeatLead" | "unwell" | "unclear" | "giveUp" }
   | { t: "practiceIntro" | "practiceOk" | "practiceDone" | "practiceFail" | "helperAsk" }
   | { t: "timeNow"; slot: Slot }
-  | { t: "dose"; cue: Cue; slot: Slot; qty: number; food: Food }
-  | { t: "boxDose"; slot: Slot; strips: number; qty: number; food: Food }
+  /** "Abhi do dawa leni hain": said before two or more medicines. */
+  | { t: "doseCount"; count: number; give?: boolean }
+  | { t: "dose"; cue: Cue; slot: Slot; qty: number; food: Food; nth?: number; of?: number; give?: boolean }
+  | { t: "boxDose"; slot: Slot; strips: number; qty: number; food: Food; give?: boolean }
   | { t: "practiceAsk"; cue: Cue; slot?: Slot }
   | { t: "helperLead"; label: string; slot: Slot };
 
@@ -25,10 +27,12 @@ export function renderLine(line: Line, pack: Pack): string {
   switch (line.t) {
     case "timeNow":
       return pack.call.timeNow[line.slot];
+    case "doseCount":
+      return pack.call.doseCount(line.count, line.give);
     case "dose":
-      return pack.call.dose(line.cue, line.slot, line.qty, line.food);
+      return pack.call.dose(line.cue, line.slot, line.qty, line.food, { nth: line.nth ?? 0, of: line.of ?? 1, give: Boolean(line.give) });
     case "boxDose":
-      return pack.call.boxDose(line.slot, line.strips, line.qty, line.food);
+      return pack.call.boxDose(line.slot, line.strips, line.qty, line.food, line.give);
     case "practiceAsk":
       return pack.call.practiceAsk(line.cue, line.slot);
     case "helperLead":
@@ -73,16 +77,26 @@ export interface FlowStep {
 const MAX_REPEATS = 2;
 const MAX_UNCLEAR = 1;
 
-/** The dose sentences for one time of day. */
-export function doseLines(medicines: Medicine[], slot: Slot): Line[] {
+/**
+ * The dose sentences for one time of day. Each strip still gets a sentence of its own, with
+ * its own number of tablets: the listener cannot read, and must never have to work out which
+ * number goes with which strip. What changes with their place is how the sentences run on.
+ * `give` is true when the call is to someone who gives the medicine.
+ */
+export function doseLines(medicines: Medicine[], slot: Slot, give = false): Line[] {
   const due = medicines.filter((m) => m.doses[slot] > 0);
   const boxed = due.filter((m) => m.cue.kind === "box");
+  const loose = due.filter((m) => m.cue.kind !== "box");
   const lines: Line[] = [];
+  // Two or more strips: say how many first, as a person would. A box is one thing to reach
+  // for, whatever is in it, so a plan with a box is not counted aloud.
+  if (!boxed.length && loose.length > 1) lines.push({ t: "doseCount", count: loose.length, give });
   if (boxed.length) {
     const sameFood = boxed.every((m) => m.food === boxed[0].food) ? boxed[0].food : "any";
-    lines.push({ t: "boxDose", slot, strips: boxed.length, qty: boxed[0].doses[slot], food: sameFood });
+    lines.push({ t: "boxDose", slot, strips: boxed.length, qty: boxed[0].doses[slot], food: sameFood, give });
   }
-  for (const m of due) if (m.cue.kind !== "box") lines.push({ t: "dose", cue: m.cue, slot, qty: m.doses[slot], food: m.food });
+  const before = boxed.length ? 1 : 0;
+  loose.forEach((m, i) => lines.push({ t: "dose", cue: m.cue, slot, qty: m.doses[slot], food: m.food, nth: before + i, of: before + loose.length, give }));
   return lines;
 }
 
@@ -111,7 +125,7 @@ function doseAsk(ctx: CallContext): Line[] {
   const helper = ctx.patient.callTo === "helper";
   return [
     helper ? { t: "helperLead", label: ctx.patient.label, slot } : { t: "timeNow", slot },
-    ...doseLines(ctx.plan.medicines, slot),
+    ...doseLines(ctx.plan.medicines, slot, helper),
     { t: helper ? "helperAsk" : "ask" },
   ];
 }

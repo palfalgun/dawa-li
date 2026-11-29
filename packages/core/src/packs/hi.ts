@@ -2,7 +2,12 @@ import type { Colour, Cue, Purpose, Slot } from "../types";
 import type { Pack } from "./types";
 import { PHONE_WORDS } from "./digits";
 
-/* Hindi. Sentences are short and slow on purpose: the listener is old and on a keypad phone. */
+/*
+ * Hindi. The call is spoken by a woman, so wherever a sentence says "I", it is in the
+ * feminine form ("bata rahi hoon", "phone karungi"). The sentences are meant to sound like
+ * someone talking to an elder on the phone, not like a list being read out, and they stay
+ * short: the listener is old and on a keypad phone.
+ */
 
 const COUNT: Record<number, string> = { 1: "एक", 2: "दो", 3: "तीन", 4: "चार", 5: "पाँच" };
 const SLOT: Record<Slot, string> = { morning: "सुबह", afternoon: "दोपहर", night: "रात" };
@@ -57,6 +62,10 @@ const tablets = (q: number) =>
   q === 0.5 ? "आधी गोली" : q === 1.5 ? "डेढ़ गोली" : q === 2.5 ? "ढाई गोली" : `${COUNT[q] ?? String(q)} गोली`;
 
 const food = (f: "before" | "after" | "any") => (f === "after" ? "खाने के बाद" : f === "before" ? "खाने से पहले" : "");
+const foodTail = (f: "before" | "after" | "any") => (food(f) ? `, ${food(f)}` : "");
+
+/** "leni hai" to the patient, "deni hai" to someone who gives the medicine. Plural from two tablets. */
+const must = (qty: number, give: boolean) => `${give ? "देनी" : "लेनी"} ${qty >= 2 ? "हैं" : "है"}`;
 
 export const hi: Pack = {
   code: "hi",
@@ -72,40 +81,53 @@ export const hi: Pack = {
   cue,
 
   call: {
-    hello: "नमस्ते।",
-    intro: "मैं दवा याद दिलाने वाला कंप्यूटर सहायक हूँ। आपके परिवार ने मुझे लगाया है।",
+    hello: "नमस्ते जी।",
+    intro: "मैं दवा याद दिलाने वाली कंप्यूटर सहायिका बोल रही हूँ। आपके परिवार ने मुझे लगाया है।",
     timeNow: {
-      morning: "सुबह के आठ बजे हैं।",
-      afternoon: "दोपहर के दो बजे हैं।",
-      night: "रात के नौ बजे हैं।",
+      morning: "सुबह के आठ बज गए हैं, दवा का समय हो गया है।",
+      afternoon: "दोपहर के दो बज गए हैं, दवा का समय हो गया है।",
+      night: "रात के नौ बज गए हैं, दवा का समय हो गया है।",
     },
-    dose(c, slot, qty, f) {
-      const tail = food(f) ? `, ${food(f)}` : "";
-      // "ek lakeer wale patte se ek goli" or "sugar ki goli, ek goli"
-      return c.kind === "look" || c.kind === "purpose"
-        ? `${cue(c, "name", slot)}, ${tablets(qty)}${tail}।`
-        : `${cue(c, "from", slot)} ${tablets(qty)}${tail}।`;
+    doseCount: (n, give = false) => `अभी ${count(n)} दवा ${give ? "देनी" : "लेनी"} हैं।`,
+    dose(c, slot, qty, f, place = { nth: 0, of: 1, give: false }) {
+      const tail = foodTail(f);
+      // Alone, the sentence carries the verb: "... se ek goli leni hai". Among others the
+      // count before them carried it, and they run on: "... se ek goli. Aur ... se bhi ek goli."
+      const alone = place.of <= 1;
+      const later = place.nth > 0;
+      const and = later && place.nth === place.of - 1 ? "और " : "";
+      if (c.kind === "purpose") {
+        const name = PURPOSE[c.value as Purpose] ?? c.value;
+        if (alone) return `${name} की ${tablets(qty)} ${must(qty, place.give)}${tail}।`;
+        return later ? `${and}${name} की भी ${tablets(qty)}${tail}।` : `${name} की ${tablets(qty)}${tail}।`;
+      }
+      if (c.kind === "look") {
+        if (alone) return `${c.value}, ${tablets(qty)} ${must(qty, place.give)}${tail}।`;
+        return later ? `${and}${c.value} भी, ${tablets(qty)}${tail}।` : `${c.value}, ${tablets(qty)}${tail}।`;
+      }
+      const from = cue(c, "from", slot);
+      if (alone) return `${from} ${tablets(qty)} ${must(qty, place.give)}${tail}।`;
+      return later ? `${and}${from} भी ${tablets(qty)}${tail}।` : `${from} ${tablets(qty)}${tail}।`;
     },
-    boxDose(slot, strips, qty, f) {
-      const tail = food(f) ? `, ${food(f)}` : "";
+    boxDose(slot, strips, qty, f, give = false) {
       return strips > 1
-        ? `${SLOT[slot]} वाले डिब्बे के हर पत्ते से ${tablets(qty)}${tail}।`
-        : `${SLOT[slot]} वाले डिब्बे से ${tablets(qty)}${tail}।`;
+        ? `${SLOT[slot]} वाले डिब्बे के हर पत्ते से ${tablets(qty)} ${must(qty, give)}${foodTail(f)}।`
+        : `${SLOT[slot]} वाले डिब्बे से ${tablets(qty)} ${must(qty, give)}${foodTail(f)}।`;
     },
-    ask: "दवा ली?",
-    yes: "बहुत अच्छा। धन्यवाद।",
-    later: "ठीक है। आधे घंटे में फिर फ़ोन आएगा।",
-    repeatLead: "फिर से सुनिए।",
-    unwell: "आपके परिवार को ख़बर दी जा रही है। डॉक्टर को दिखाइए।",
-    unclear: "दवा ले ली हो तो हाँ बोलिए।",
-    giveUp: "ठीक है। थोड़ी देर में फिर फ़ोन आएगा।",
-    practiceIntro: "पहले दवा पहचानने का अभ्यास करते हैं।",
+    ask: "क्या आपने दवा ले ली?",
+    yes: "बहुत अच्छा। अपना ध्यान रखिएगा। नमस्ते।",
+    later: "कोई बात नहीं। मैं आधे घंटे में फिर फ़ोन करूँगी।",
+    repeatLead: "जी, फिर से बताती हूँ।",
+    unwell: "आप घबराइए मत। मैं अभी आपके परिवार को ख़बर कर रही हूँ। डॉक्टर को ज़रूर दिखाइए।",
+    unclear: "माफ़ कीजिए, ठीक से सुनाई नहीं दिया। दवा ले ली हो तो हाँ बोलिए।",
+    giveUp: "कोई बात नहीं। मैं बाद में फिर फ़ोन करूँगी।",
+    practiceIntro: "चलिए, पहले दवा पहचानने का थोड़ा अभ्यास कर लेते हैं।",
     practiceAsk: (c, slot) => `${cue(c, "name", slot)} हाथ में उठाइए। मिल जाए तो हाँ बोलिए।`,
     practiceOk: "बहुत अच्छा।",
-    practiceDone: "आपने सब दवा पहचान ली। अब दवा के समय फ़ोन आएगा। धन्यवाद।",
-    practiceFail: "कोई बात नहीं। आपके परिवार को बताया जा रहा है।",
-    helperLead: (label, slot) => `${label} को ${SLOT[slot]} की दवा दे दीजिए।`,
-    helperAsk: "दवा दे दी?",
+    practiceDone: "आपने सारी दवा पहचान लीं। अब दवा के समय मैं फ़ोन करूँगी। धन्यवाद।",
+    practiceFail: "कोई बात नहीं। मैं आपके परिवार को बता देती हूँ।",
+    helperLead: (label, slot) => `${label} की ${SLOT[slot]} की दवा का समय हो गया है।`,
+    helperAsk: "क्या आपने दवा दे दी?",
   },
 
   counter: {
@@ -183,6 +205,10 @@ export const hi: Pack = {
       "क्या", "क्या बोला", "क्या कहा", "कौन सी", "कौन सा", "कौनसी", "कौनसा", "फिर से", "दोबारा", "समझ नहीं", "समझा नहीं", "समझी नहीं",
       "सुनाई नहीं", "सुना नहीं", "kya", "kaun si", "kaun sa", "kaunsi", "phir se", "dobara", "samajh nahi", "sunai nahi",
       "repeat", "again", "what", "which",
+      // Picking up the phone is not an answer. "Haan ji, boliye" and "hello?" are said before
+      // anything has been heard, so they bring the reminder again and are never a yes.
+      "बोलिए", "बोलिये", "बोलो", "बताइए", "बताइये", "हेलो", "हैलो", "हलो", "कौन", "सुन रहा", "सुन रही",
+      "boliye", "bolo", "bataiye", "hello", "helo", "kaun", "sun raha", "sun rahi",
     ],
     unwell: [
       "चक्कर", "उल्टी", "दर्द", "घबराहट", "पसीना", "सांस", "बेहोश", "गिर गया", "गिर गई", "कमजोरी", "तबीयत खराब", "तबियत खराब",

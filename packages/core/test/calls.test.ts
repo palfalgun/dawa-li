@@ -103,41 +103,102 @@ describe("sorting answers, English", () => {
   for (const [said, kind] of table) it(`${said} is ${kind}`, () => expect(classify(said, en).kind).toBe(kind));
 });
 
+describe("picking up the phone is not an answer", () => {
+  const greetings: Array<[string, typeof hi]> = [
+    ["हेलो", hi],
+    ["हेलो? कौन?", hi],
+    ["हाँ जी, बोलिए", hi],
+    ["हाँ बोलो", hi],
+    ["जी बताइए", hi],
+    ["haan ji boliye", hi],
+    ["Hello?", en],
+    ["Yes, speaking", en],
+    ["Yes, go ahead", en],
+    ["Yes? Who is this?", en],
+  ];
+  for (const [said, pack] of greetings) it(`"${said}" brings the reminder again and is never a yes`, () => expect(classify(said, pack).kind).toBe("repeat"));
+
+  it("a greeting on a real call is not judged as a yes, and the answer after it is", () => {
+    expect(judge(ctx, ["हाँ जी बोलिए"], hi)).toBe("unclear");
+    expect(judge(ctx, ["हेलो", "हाँ ले ली"], hi)).toBe("said_yes");
+    expect(judge(ctx, ["हाँ जी बोलिए", "अभी नहीं"], hi)).toBe("later");
+  });
+
+  it("the call's own 'haan boliye', heard back by a microphone, is not a yes either", () => {
+    expect(classify(hi.call.unclear, hi).kind).toBe("repeat");
+  });
+});
+
 describe("the reminder call", () => {
   it("opens with who it is, the time, each strip, and the question", () => {
     const step = begin(ctx);
     expect(renderLines(step.say, hi)).toEqual([
-      "नमस्ते।",
-      "मैं दवा याद दिलाने वाला कंप्यूटर सहायक हूँ। आपके परिवार ने मुझे लगाया है।",
-      "सुबह के आठ बजे हैं।",
+      "नमस्ते जी।",
+      "मैं दवा याद दिलाने वाली कंप्यूटर सहायिका बोल रही हूँ। आपके परिवार ने मुझे लगाया है।",
+      "सुबह के आठ बज गए हैं, दवा का समय हो गया है।",
+      "अभी दो दवा लेनी हैं।",
       "एक लकीर वाले पत्ते से एक गोली, खाने के बाद।",
-      "दो लकीर वाले पत्ते से एक गोली, खाने से पहले।",
-      "दवा ली?",
+      "और दो लकीर वाले पत्ते से भी एक गोली, खाने से पहले।",
+      "क्या आपने दवा ले ली?",
     ]);
     expect(step.listen).toBe(true);
   });
 
-  it("says the same thing in English for the on-screen line", () => {
-    expect(renderLines(begin({ ...ctx, first: false }).say, en)).toEqual([
+  it("says the same thing in English for the on-screen line, sentence for sentence", () => {
+    const say = begin({ ...ctx, first: false }).say;
+    expect(renderLines(say, en)).toEqual([
       "Hello.",
-      "It is 8 in the morning.",
+      "It is 8 in the morning, time for your medicine.",
+      "There are two medicines to take now.",
       "One tablet from the strip with one line, after food.",
-      "One tablet from the strip with two lines, before food.",
+      "And one tablet from the strip with two lines as well, before food.",
       "Did you take your medicine?",
     ]);
+    expect(renderLines(say, hi)).toHaveLength(renderLines(say, en).length);
   });
 
   it("only names the strips due at that time", () => {
     const night = renderLines(begin({ ...ctx, slot: "night", first: false }).say, hi);
     expect(night).toContain("एक लकीर वाले पत्ते से एक गोली, खाने के बाद।");
-    expect(night).toContain("नीले निशान वाले पत्ते से आधी गोली।");
+    expect(night).toContain("और नीले निशान वाले पत्ते से भी आधी गोली।");
     expect(night.join(" ")).not.toContain("दो लकीर");
+  });
+
+  it("says one medicine as one whole sentence, with no count before it", () => {
+    const one = [med("m1", { kind: "lines", value: "3" }, [0, 0, 1])];
+    expect(renderLines(begin({ ...ctx, plan: { medicines: one }, slot: "night", first: false }).say, hi)).toEqual([
+      "नमस्ते जी।",
+      "रात के नौ बज गए हैं, दवा का समय हो गया है।",
+      "तीन लकीर वाले पत्ते से एक गोली लेनी है, खाने के बाद।",
+      "क्या आपने दवा ले ली?",
+    ]);
+    const two = [med("m1", { kind: "look", value: "छोटी सफ़ेद गोली" }, [2, 0, 0])];
+    expect(renderLines(begin({ ...ctx, plan: { medicines: two }, first: false }).say, hi)[2]).toBe("छोटी सफ़ेद गोली, दो गोली लेनी हैं, खाने के बाद।");
+  });
+
+  it("keeps a sentence and a number of tablets for every strip, however many there are", () => {
+    const three = [
+      med("m1", { kind: "lines", value: "1" }, [1, 0, 0]),
+      med("m2", { kind: "lines", value: "2" }, [2, 0, 0], "before"),
+      med("m3", { kind: "lines", value: "3" }, [0.5, 0, 0], "any"),
+    ];
+    expect(renderLines(begin({ ...ctx, plan: { medicines: three }, first: false }).say, hi).slice(2, 6)).toEqual([
+      "अभी तीन दवा लेनी हैं।",
+      "एक लकीर वाले पत्ते से एक गोली, खाने के बाद।",
+      "दो लकीर वाले पत्ते से भी दो गोली, खाने से पहले।",
+      "और तीन लकीर वाले पत्ते से भी आधी गोली।",
+    ]);
+    const byPurpose = [med("m1", { kind: "purpose", value: "sugar" }, [1, 0, 0]), med("m2", { kind: "purpose", value: "bp" }, [1, 0, 0], "before")];
+    expect(renderLines(begin({ ...ctx, plan: { medicines: byPurpose }, first: false }).say, hi).slice(3, 5)).toEqual([
+      "शुगर की एक गोली, खाने के बाद।",
+      "और बीपी की भी एक गोली, खाने से पहले।",
+    ]);
   });
 
   it("yes ends the call", () => {
     const step = onHeard(ctx, begin(ctx).state, "हाँ ले ली", hi);
     expect(step.outcome).toBe("said_yes");
-    expect(renderLines(step.say, hi)).toEqual(["बहुत अच्छा। धन्यवाद।"]);
+    expect(renderLines(step.say, hi)).toEqual(["बहुत अच्छा। अपना ध्यान रखिएगा। नमस्ते।"]);
   });
 
   it("later ends the call and promises another", () => {
@@ -149,20 +210,20 @@ describe("the reminder call", () => {
     const step = onHeard(ctx, begin(ctx).state, "क्या?", hi);
     expect(step.outcome).toBeUndefined();
     expect(step.listen).toBe(true);
-    expect(renderLines(step.say, hi)[0]).toBe("फिर से सुनिए।");
+    expect(renderLines(step.say, hi)[0]).toBe("जी, फिर से बताती हूँ।");
     expect(onHeard(ctx, step.state, "हाँ", hi).outcome).toBe("said_yes");
   });
 
   it("feeling unwell alerts the family at once, whatever else was said", () => {
     const step = onHeard(ctx, begin(ctx).state, "हाँ, पर चक्कर आ रहा है", hi);
     expect(step.outcome).toBe("unwell");
-    expect(renderLines(step.say, hi)).toEqual(["आपके परिवार को ख़बर दी जा रही है। डॉक्टर को दिखाइए।"]);
+    expect(renderLines(step.say, hi)).toEqual(["आप घबराइए मत। मैं अभी आपके परिवार को ख़बर कर रही हूँ। डॉक्टर को ज़रूर दिखाइए।"]);
   });
 
   it("silence is never a yes: it asks once more, then gives up", () => {
     const first = onHeard(ctx, begin(ctx).state, null, hi);
     expect(first.outcome).toBeUndefined();
-    expect(renderLines(first.say, hi)).toEqual(["दवा ले ली हो तो हाँ बोलिए।"]);
+    expect(renderLines(first.say, hi)).toEqual(["माफ़ कीजिए, ठीक से सुनाई नहीं दिया। दवा ले ली हो तो हाँ बोलिए।"]);
     const second = onHeard(ctx, first.state, null, hi);
     expect(second.outcome).toBe("unclear");
   });
@@ -176,15 +237,33 @@ describe("the reminder call", () => {
 
   it("gives a calling service every sentence it may need", () => {
     const script = callScript({ ...ctx, first: false }, hi);
-    expect(script.opening).toBe("नमस्ते। सुबह के आठ बजे हैं। एक लकीर वाले पत्ते से एक गोली, खाने के बाद। दो लकीर वाले पत्ते से एक गोली, खाने से पहले। दवा ली?");
-    expect(script.yes).toBe("बहुत अच्छा। धन्यवाद।");
-    expect(script.who).toBe("मैं दवा याद दिलाने वाला कंप्यूटर सहायक हूँ। आपके परिवार ने मुझे लगाया है।");
+    expect(script.opening).toBe(
+      "नमस्ते जी। सुबह के आठ बज गए हैं, दवा का समय हो गया है। अभी दो दवा लेनी हैं। एक लकीर वाले पत्ते से एक गोली, खाने के बाद। और दो लकीर वाले पत्ते से भी एक गोली, खाने से पहले। क्या आपने दवा ले ली?",
+    );
+    expect(script.repeat).toBe(`जी, फिर से बताती हूँ। ${script.opening.replace("नमस्ते जी। ", "")}`);
+    expect(script.yes).toBe("बहुत अच्छा। अपना ध्यान रखिएगा। नमस्ते।");
+    expect(script.who).toBe("मैं दवा याद दिलाने वाली कंप्यूटर सहायिका बोल रही हूँ। आपके परिवार ने मुझे लगाया है।");
   });
 
-  it("asks a helper to give the medicine when someone else gives it", () => {
+  it("speaks as a woman wherever a sentence says 'I'", () => {
+    const script = callScript({ ...ctx, first: false }, hi);
+    const all = [...Object.values(script), hi.call.practiceDone, hi.call.practiceFail].join(" ");
+    for (const feminine of ["बोल रही हूँ", "बताती हूँ", "फ़ोन करूँगी", "ख़बर कर रही हूँ", "बता देती हूँ"]) expect(all).toContain(feminine);
+    for (const masculine of ["वाला कंप्यूटर", "करूँगा", "रहा हूँ", "बताता हूँ", "देता हूँ"]) expect(all).not.toContain(masculine);
+  });
+
+  it("tells a helper what to give, when someone else gives the medicine", () => {
     const say = renderLines(begin({ ...ctx, first: false, patient: { label: "पापा", callTo: "helper" } }).say, hi);
-    expect(say[1]).toBe("पापा को सुबह की दवा दे दीजिए।");
-    expect(say.at(-1)).toBe("दवा दे दी?");
+    expect(say).toEqual([
+      "नमस्ते जी।",
+      "पापा की सुबह की दवा का समय हो गया है।",
+      "अभी दो दवा देनी हैं।",
+      "एक लकीर वाले पत्ते से एक गोली, खाने के बाद।",
+      "और दो लकीर वाले पत्ते से भी एक गोली, खाने से पहले।",
+      "क्या आपने दवा दे दी?",
+    ]);
+    const one = [med("m1", { kind: "lines", value: "1" }, [2, 0, 0])];
+    expect(renderLines(begin({ ...ctx, first: false, plan: { medicines: one }, patient: { label: "पापा", callTo: "helper" } }).say, hi)[2]).toBe("एक लकीर वाले पत्ते से दो गोली देनी हैं, खाने के बाद।");
   });
 });
 
@@ -212,7 +291,13 @@ describe("the practice call", () => {
     const boxed = [med("a", { kind: "box", value: "" }, [1, 0, 1]), med("b", { kind: "box", value: "" }, [1, 0, 0])];
     expect(practiceItems(boxed).map((i) => i.slot)).toEqual(["morning", "night"]);
     const say = renderLines(begin({ ...ctx, plan: { medicines: boxed }, first: false }).say, hi);
-    expect(say).toContain("सुबह वाले डिब्बे के हर पत्ते से एक गोली, खाने के बाद।");
+    expect(say).toContain("सुबह वाले डिब्बे के हर पत्ते से एक गोली लेनी है, खाने के बाद।");
+    // a strip that cannot go in the box is joined on after it, and the box is not counted aloud
+    const mixed = [...boxed, med("c", { kind: "lines", value: "1" }, [2, 0, 0])];
+    expect(renderLines(begin({ ...ctx, plan: { medicines: mixed }, first: false }).say, hi).slice(2, 4)).toEqual([
+      "सुबह वाले डिब्बे के हर पत्ते से एक गोली लेनी है, खाने के बाद।",
+      "और एक लकीर वाले पत्ते से भी दो गोली, खाने के बाद।",
+    ]);
   });
 });
 

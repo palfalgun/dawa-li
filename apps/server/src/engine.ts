@@ -252,6 +252,13 @@ const pollTimers = new Map<string, NodeJS.Timeout>();
 
 /** What Sarvam reports for a call nobody picked up. Any other status may be a phone that is still ringing. */
 const NOT_PICKED_UP = new Set(["no_answer", "busy", "failed"]);
+/**
+ * How often Sarvam is asked how a real call went, and for how long. Sarvam's own list of
+ * calls can be a minute old, so the answer comes a little while after the call ends; asking
+ * often means it is not kept waiting on our side as well.
+ */
+const REAL_CALL_ASK_MS = 5_000;
+const REAL_CALL_GIVE_UP_MS = 10 * 60_000;
 
 async function placeRealCall(call: CallRecord) {
   try {
@@ -293,9 +300,9 @@ function pollRealCall(callId: string, tries: number) {
     } catch (err) {
       console.error("Sarvam poll failed:", (err as Error).message);
     }
-    if (tries < 40) pollRealCall(callId, tries + 1);
+    if ((tries + 1) * REAL_CALL_ASK_MS < REAL_CALL_GIVE_UP_MS) pollRealCall(callId, tries + 1);
     else completeRealCall(callId, { connected: false });
-  }, 15_000);
+  }, REAL_CALL_ASK_MS);
   pollTimers.set(callId, timer);
 }
 

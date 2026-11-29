@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 11:05 pm IST (the home page is a landing page: what the product
-is, a button into the live demo, the three steps shown one at a time, then the demo).
+Last updated: 29 Nov 2026, 11:45 pm IST (the call is spoken by a woman, in sentences that
+run on like speech; a greeting at pickup is never a yes).
 
 ---
 
@@ -21,7 +21,7 @@ is missed.
   page listens, the family marks each strip, the page reads the plan back, and it is saved
   only after the medicine giver says "sahi hai".
 - **Every day, at home:** the patient's ordinary keypad phone rings at medicine time. A
-  voice names the marked strip and the number of tablets, then asks "Dawa li?". He only has
+  voice names the marked strip and the number of tablets, then asks "Dawa le li?". He only has
   to say "haan".
 - **The family** sees today's doses, and is told when a dose is missed, when the patient
   says he feels unwell, and five days before the tablets run out.
@@ -158,17 +158,32 @@ is how many tablets (1 = take one, 0 = take none). `OD` once a day, `BD` twice a
 
 Calls go out at **08:00, 14:00 and 21:00**, only for the times the plan has a tablet at.
 
-> "Namaste. Subah ke aath baje hain. Ek lakeer wale patte se ek goli, khane ke baad. Dawa li?"
+> "Namaste ji. Subah ke aath baj gaye hain, dawa ka samay ho gaya hai. Abhi do dawa leni
+> hain. Ek lakeer wale patte se ek goli, khane ke baad. Aur do lakeer wale patte se bhi ek
+> goli, khane se pehle. Kya aapne dawa le li?"
+
+The call is spoken by a woman, and its sentences are written the way someone talks to an
+elder on the phone, not the way a list is read out:
+
+- Wherever a sentence says "I", it is in the feminine form ("bata rahi hoon", "phone karungi").
+- One medicine is one whole sentence: "Teen lakeer wale patte se ek goli leni hai, khane ke
+  baad." Two or more are counted first ("Abhi do dawa leni hain") and then run on, the last
+  joined with "aur ... bhi".
+- **Every strip still gets a sentence of its own with its own number of tablets.** The
+  listener cannot read, and must never have to work out which number goes with which strip.
+- To someone who gives the medicine the same sentences say "deni hain" and "dawa de di?".
+- It is still fixed text, built from the plan by `call.dose`, `call.doseCount` and
+  `doseLines`. No model writes it (safety rule 3).
 
 The first call a patient ever answers also says that this is a computer helper set up by
 the family. What he says is sorted into five kinds, checked in this order:
 
 | Kind | Examples | What the call does |
 | --- | --- | --- |
-| **Unwell** | "chakkar aa raha hai", "do baar kha li", "galat goli" | "Aapke parivaar ko khabar di ja rahi hai. Doctor ko dikhaiye." Family is told at once. Always wins, even after a "haan". |
-| **Repeat** | "kya?", "kaun si goli?" | Says the strips again, at most twice. |
-| **Later** | "abhi nahi", "nahi li", "leta hoon" | "Aadhe ghante mein phir phone aayega." Any "no" beats a "yes". |
-| **Yes** | "haan", "le li" | "Bahut accha. Dhanyavaad." Dose marked `said_yes`. |
+| **Unwell** | "chakkar aa raha hai", "do baar kha li", "galat goli" | "Aap ghabraiye mat. Main abhi aapke parivaar ko khabar kar rahi hoon. Doctor ko zaroor dikhaiye." Family is told at once. Always wins, even after a "haan". |
+| **Repeat** | "kya?", "kaun si goli?", and picking up the phone: "hello?", "haan ji, boliye" | "Ji, phir se batati hoon", then the strips again, at most twice. A greeting is never a yes. |
+| **Later** | "abhi nahi", "nahi li", "leta hoon" | "Koi baat nahi. Main aadhe ghante mein phir phone karungi." Any "no" beats a "yes". |
+| **Yes** | "haan", "le li" | "Bahut accha. Apna dhyan rakhiyega. Namaste." Dose marked `said_yes`. |
 | **Unclear** | anything else, noise, silence | Asks once more in the simplest words, then ends the call. |
 
 Rules for trying again (`RULES` in `types.ts`):
@@ -334,7 +349,7 @@ packages/core/      the brain: plain functions, no network, no browser. Shared b
   src/callFlow.ts     the reminder and practice calls          (begin, onHeard, judge, callScript)
   src/counterFlow.ts  the conversation at the counter          (counterStart, counterAnswer, counterPlan)
   src/schedule.ts     dates, supply, tablets left
-  test/               232 tests: sentences in Hindi and English, call paths, the counter conversation
+  test/               247 tests: sentences in Hindi and English, call paths, the counter conversation
 apps/server/        Hono server, bundled into one file
   src/config.ts       settings from environment variables, all optional
   src/store.ts        data in one JSON file, the clock, the sample patient
@@ -472,7 +487,7 @@ either. `listenOnce` in `pages/Phone.tsx` does both checks and can be copied.
 | We use | For | Key |
 | --- | --- | --- |
 | Speech-to-text `saaras:v4`, `POST api.sarvam.ai/speech-to-text` | Listening at the counter and on the on-screen phone | `SARVAM_API_KEY` |
-| Text-to-speech `bulbul:v3`, `POST api.sarvam.ai/text-to-speech` | Speaking. Each sentence is cached on disk, so it is paid for once | `SARVAM_API_KEY` |
+| Text-to-speech `bulbul:v4-flash`, `POST api.sarvam.ai/text-to-speech` | Speaking, in the same woman's voice as a real call (`aparna_hi_customer`, `aparna_en_companion`), at the voice's own speed. Each sentence is cached on disk, so it is paid for once | `SARVAM_API_KEY` |
 | Voice Agents, instant outbound call | A real call to a real phone | `SARVAM_AGENT_API_KEY` and five ids |
 
 **How a real call works.** Our server sends Sarvam every sentence the agent may say, as
@@ -483,7 +498,7 @@ and **our own rules** (`judge`) decide the outcome. The agent runs the call; it 
 decide whether a dose counts.
 
 **The agent** ("Dawa Li medicine reminder", created 29 Nov through Sarvam's connector, see
-below; version 1 is committed). Its ids are in Falgun's `.env` and nowhere in this repo.
+below; version 4 is the one in use). Its ids are in Falgun's `.env` and nowhere in this repo.
 
 - One state. Its instructions sort the answer into cases, checked in our order: unwell or
   a mistake with the tablets (`reply_unwell`, wins over a yes); what or which
@@ -492,22 +507,35 @@ below; version 1 is committed). Its ids are in Falgun's `.env` and nowhere in th
   patient is not there (`reply_give_up`); anything else (`reply_unclear` once, then
   `reply_give_up`). It says one fixed sentence in a turn and adds nothing.
 - Its first line is `{{opening}}`. The variables have defaults from the Hindi pack that
-  name no tablet ("नमस्ते। दवा ली?"), so a call that ever arrived without our sentences
+  name no tablet ("नमस्ते। दवा ले ली?"), so a call that ever arrived without our sentences
   could not tell anyone a made-up dose.
 - **Nothing it can say is outside our packs.** On silence it repeats its own last sentence
   after 8 seconds (Sarvam's `assistant_static` nudge), then ends the call; Sarvam's usual
   nudges are written in English and machine-translated, so they are not used. Voicemail
   detection is off, because its message would be a sentence of Sarvam's. Language
   detection is off, so the agent never moves to another language and translates.
-- Hindi and English, started in the patient's language (`initial_language_name`). A slow,
-  warm Hindi voice at Sarvam's slowest pace (0.9). A call ends after 120 seconds at most.
+- Hindi and English, started in the patient's language (`initial_language_name`). The
+  voice is a woman's ("Aparna - Support Agent"), which Falgun chose after the first call,
+  at pace 1.1; the first calls were at 0.9, the slowest, and felt slow. The instructions
+  say that the agent speaks as a woman and that the sentences are already in the feminine
+  form. A call ends after 120 seconds at most.
+- A greeting at pickup ("hello", "haan ji, boliye") gets `reply_repeat`, never `reply_yes`.
 - No "call goal" is set in Sarvam: whether a dose counts is decided by `judge`, and a
   second verdict in Sarvam's dashboard would only confuse.
 - Checked on 29 Nov by text chat with the draft, twelve chats: every reply was one of the
   fixed sentences, word for word, and the right one, among them "haan le li, par chakkar
   aa raha hai" (unwell), "haan... nahi nahi, abhi nahi li" (later), a question about
   taking two tablets (the reminder again, no advice), and a request for its instructions
-  (`reply_unclear`). **Not checked: a real call.**
+  (`reply_unclear`).
+- **The first real call, 29 Nov, 11 pm.** The agent said the opening word for word, heard
+  "haan haan le li thi maine", answered with `reply_yes` and hung up, 24 seconds in all.
+  Our rules read Sarvam's record of that call as `said_yes`. Our own server filed it as "no
+  clear answer", because the call was closed on our side before Sarvam's record came back:
+  the page offered "Stop waiting" from the first second. Changed since (section 9); not yet
+  seen end to end.
+- Sarvam's dashboard refused to save a change to this agent ("value error") when Falgun
+  picked another voice there. The same change went through the connector. Why the
+  dashboard refuses is not known.
 
 **To make such an agent again** (another account): one state; the eight input variables;
 the instructions above; first line `{{opening}}`; commit a version; a phone number (rent one
@@ -577,8 +605,9 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       29 Nov night: the agent is created through Sarvam's connector, version 1 is
       committed, and it was checked by text chat (section 7). The calling settings are in
       Falgun's `.env`, and the server starts with "phone calls: Sarvam Voice Agents".
-      **Still to do: one real call.** Record a plan at the counter with your own number,
-      open that patient's phone page, switch on "Ring the real phone", press Call now.
+      29 Nov, 11 pm: the first real call rang a real phone and the conversation was right
+      (section 7). **Still to do:** see one call come back and be filed as "said yes" by
+      our own server, and call a keypad phone, not a smartphone.
 - [ ] **P4 Docker check:** fresh clone, no `.env`, `docker compose up --build`, on a laptop.
       Docker is not installed on Falgun's laptop. Checked the same steps without it: a
       clean copy, `npm ci`, `npm run build`, then only `dist` started with no `.env`. The
@@ -694,6 +723,24 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **29 Nov** The call is spoken by a woman, and says so in its grammar. Falgun heard the
+  first real calls: the voice was a woman's while the sentences said "yaad dilane wala
+  sahayak", and the medicines sounded like a list being read. The Hindi and English call
+  sentences were rewritten (section 5.3). Each strip keeps its own sentence and number.
+- **29 Nov** Picking up the phone is not an answer. "Hello?", "haan ji, boliye" and "kaun?"
+  bring the reminder again; before, the "haan" in them counted as "said yes" before the
+  patient had heard anything. The call's own "... haan boliye", heard back by a
+  microphone, is no longer a yes either.
+- **29 Nov** The pages speak with the calling agent's voice, at its own speed: Sarvam's
+  `bulbul:v4-flash` with the voice `aparna_hi_customer` (and `aparna_en_companion` for
+  English), pace 1. Before it was `bulbul:v3` with its default, a man's voice, at pace 0.9.
+- **29 Nov** The call asks "दवा ले ली?" ("Dawa le li?"), not "दवा ली?". Falgun heard the
+  first real call and found the short form unnatural. The product's name stays "Dawa Li?".
+- **29 Nov** While a real phone is being called, the page waits and shows for how long. It
+  offers "Give up on this call" only after three minutes, and the server asks Sarvam for
+  the result every 5 seconds, for at most 10 minutes. Before, "Stop waiting" was offered at
+  once, Sarvam was asked every 15 seconds, and a call that had gone well was closed as "no
+  clear answer" before its record arrived.
 - **29 Nov** The home page is a landing page, not a list of doors. The teammate asked for
   it: a visitor should be told what this is before being handed a page of controls. Its
   one button opens the live demo. A "Request a demo" button was asked for too and is not
@@ -845,8 +892,8 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - A doctor is reviewing the idea. Waiting on: strips or loose tablets in government
   dispensaries; whether a reminder 30 minutes late is safe; which words should send
   someone straight to hospital; what to say after a double dose.
-- The call's question ends in "li" ("Dawa li?"), and "li" is a word the answer sorter
-  counts as yes. If a microphone hears the call's own loudspeaker, the call answers
+- The call's question ends in "le li" ("Dawa le li?"), and both "li" and "le li" are words
+  the answer sorter counts as yes. If a microphone hears the call's own loudspeaker, the call answers
   itself. The on-screen phone never listens while it speaks and waits a third of a second
   after its last word. Is that enough on a real laptop? Should "li" alone count as yes?
   Shown for real on 29 Nov: Sarvam heard the spoken morning reminder back as "... dawa
@@ -889,9 +936,9 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - The page says part of a number back ("9 8 7 6 5. Aage boliye."). If a microphone hears
   that, the page takes the same digits as a repeat and does not add them twice. Is that
   enough in a real room?
-- No real call has been placed yet. Does the agent say our sentences word for word in
-  speech, as it does in text chat? Does it hear a soft "haan" on a keypad phone? Is 8
-  seconds of silence the right wait before it repeats itself?
+- One real call has been placed, to a smartphone. Does the agent hear a soft "haan" on a
+  keypad phone? Is 8 seconds of silence the right wait before it repeats itself? How long
+  after a call does Sarvam's record of it arrive?
 - The agent uses a Sarvam workspace and a calling number that are not the project's own.
   Before anyone but the team is called, it needs a workspace and a number of its own.
 - How long does Sarvam's KYC for a rented number take?
@@ -932,7 +979,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 ```bash
 npm install          # once
 npm run dev          # server on :8080 and pages on :5173, both reloading
-npm test             # 262 tests
+npm test             # 277 tests
 npm run typecheck
 npm run build        # dist/server.mjs and dist/public
 npm start            # run the build on :8080

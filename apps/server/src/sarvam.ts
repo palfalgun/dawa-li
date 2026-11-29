@@ -99,6 +99,18 @@ async function speech(path: string, init: () => { method: string; headers: Recor
   }
 }
 
+/**
+ * The pages speak with the voice a real call has, so the phone on the screen and the
+ * patient's own phone sound like the same woman. A voice belongs to one model and one
+ * language, so there is one for each language we speak.
+ */
+const VOICES: Record<string, Record<string, string>> = {
+  "bulbul:v4-flash": { "hi-IN": "aparna_hi_customer", "en-IN": "aparna_en_companion" },
+};
+
+/** The voice for a language: SARVAM_TTS_SPEAKER if it is set, else ours for this model, else the model's own. */
+export const voiceFor = (bcp47: string): string | undefined => config.speech.ttsSpeaker ?? VOICES[config.speech.ttsModel]?.[bcp47];
+
 /** Text to speech. Returns WAV audio. */
 export async function tts(text: string, bcp47: string): Promise<Buffer> {
   if (!enabled.sarvamSpeech) throw new NotConfigured("Sarvam speech");
@@ -109,8 +121,7 @@ export async function tts(text: string, bcp47: string): Promise<Buffer> {
       text,
       language_code: bcp47,
       model: config.speech.ttsModel,
-      ...(config.speech.ttsSpeaker ? { speaker: config.speech.ttsSpeaker } : {}),
-      // a little slower than normal: the listener is old and on a phone
+      ...(voiceFor(bcp47) ? { speaker: voiceFor(bcp47) } : {}),
       pace: config.speech.ttsPace,
     }),
   }));

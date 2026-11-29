@@ -300,7 +300,7 @@ api.post("/voice/tts", async (c) => {
   if (!voiceAllowed(c)) return slowDown(c);
   const pack = getPack(body.lang);
   // Sentences repeat all day, so each one is paid for once and then served from disk.
-  const key = crypto.createHash("sha1").update([config.speech.ttsModel, config.speech.ttsSpeaker, config.speech.ttsPace, pack.bcp47, text].join("|")).digest("hex");
+  const key = crypto.createHash("sha1").update([config.speech.ttsModel, sarvam.voiceFor(pack.bcp47), config.speech.ttsPace, pack.bcp47, text].join("|")).digest("hex");
   const file = path.join(ttsDir, `${key}.wav`);
   let audio: Buffer;
   if (fs.existsSync(file)) audio = fs.readFileSync(file);

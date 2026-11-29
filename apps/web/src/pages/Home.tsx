@@ -101,7 +101,7 @@ export function Home() {
     {
       when: "Every day",
       title: ["Patient's", "phone"],
-      body: 'A keypad phone rings at medicine time. The call names the marked strip in the patient\'s own language and asks "Dawa li?"',
+      body: 'A keypad phone rings at medicine time. The call names the marked strip in the patient\'s own language and asks "Dawa le li?"',
       ...go("phone", "Hear the reminder call"),
       image: phone,
       alt: "A hand holding a small keypad phone that shows a call from Dawa Li",
