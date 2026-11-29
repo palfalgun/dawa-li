@@ -87,17 +87,19 @@ Demo mode is the default, so the app can be tried with nothing set up. Live mode
 it would run for real, with nothing made up:
 
 ```bash
-DEMO_MODE=false docker compose up --build -d
+DEMO_MODE=false COUNTER_PIN=2468 docker compose up --build -d
 ```
 
 - The clock is the real time. Calls go out at 8:00 am, 2:00 pm and 9:00 pm, India time.
 - There is no sample patient, no sample answer and no reset: only plans recorded at the counter.
 - A plan's pages open only from its own link, which cannot be guessed. Nobody can list the patients.
-- With the Sarvam calling keys set, the patient's own phone rings. Without them, the phone on the screen.
+- With `COUNTER_PIN` set, the counter asks for it before a plan can be recorded.
+- With the Sarvam calling keys and a counter PIN set, the patient's own phone rings.
+  Otherwise the phone on the screen rings: a counter that anyone can use never rings a real phone.
 - Put it behind HTTPS (any host that runs a Docker container), and set `PUBLIC_URL` to that
   address. A phone's browser gives a page its microphone only on an `https` address.
 
-It is still a prototype: there is no sign-in yet, and the data is one file.
+It is still a prototype: one shared PIN is the only sign-in, and the data is one file.
 
 ## Put the demo on a live link
 
@@ -121,12 +123,12 @@ opened for 15 minutes takes about a minute to wake.
 A working prototype, not a medical device, and not for use with real patients yet.
 
 - Built: the counter page, the on-screen phone, the family page, Hindi and English, demo
-  mode and live mode. 239 automated tests cover the dose rules, the answer sorter, the
+  mode and live mode. 243 automated tests cover the dose rules, the answer sorter, the
   counter conversation, the calls and the server. Every push starts the app with Docker
   and no keys.
 - Not done yet: a real call to a real keypad phone (the code is tested against a stand-in
   for Sarvam), a run with Wispr Flow itself on the counter page, a trial with real patients
-  and caretakers, and sign-in.
+  and caretakers, and a sign-in for each person.
 
 `CONTEXT.md` has the full design, the task list and the decisions.
 

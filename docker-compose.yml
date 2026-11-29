@@ -12,6 +12,7 @@ services:
     environment:
       DATA_DIR: /data
       DEMO_MODE: ${DEMO_MODE:-true}
+      COUNTER_PIN: ${COUNTER_PIN:-}
       TZ_OFFSET_MIN: ${TZ_OFFSET_MIN:-330}
       PUBLIC_URL: ${PUBLIC_URL:-}
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
