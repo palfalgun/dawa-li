@@ -8,6 +8,10 @@ medicine counter, and the patient answers the daily call by saying "haan".
 
 Built for the Scaler × Wispr Flow "India Runs on Voice" hackathon, Healthcare track.
 
+| At the counter | The daily call | The family's view |
+| --- | --- | --- |
+| ![The counter page taking two dictated medicines one by one](docs/screens/counter.png) | ![The on-screen keypad phone asking "Dawa li?"](docs/screens/phone.png) | ![The family page with today's doses and an alert](docs/screens/family.png) |
+
 ## Run it
 
 ```bash
@@ -117,7 +121,7 @@ opened for 15 minutes takes about a minute to wake.
 A working prototype, not a medical device, and not for use with real patients yet.
 
 - Built: the counter page, the on-screen phone, the family page, Hindi and English, demo
-  mode and live mode. 238 automated tests cover the dose rules, the answer sorter, the
+  mode and live mode. 239 automated tests cover the dose rules, the answer sorter, the
   counter conversation, the calls and the server. Every push starts the app with Docker
   and no keys.
 - Not done yet: a real call to a real keypad phone (the code is tested against a stand-in
