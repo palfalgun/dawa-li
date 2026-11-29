@@ -307,6 +307,55 @@ describe("listening through Sarvam", () => {
     expect(file.type).toBe("audio/webm");
     expect(file.name).toBe("speech.webm");
   });
+
+  it("tries again when Sarvam says the account is over its rate limit, three times at most", async () => {
+    const busy = () => new Response(JSON.stringify({ error: { code: "rate_limit_exceeded_error" } }), { status: 429, headers: { "retry-after": "0" } });
+    const heard = () => new Response(JSON.stringify({ transcript: "हाँ", language_code: "hi-IN" }));
+    const say = () => app.request("/api/voice/stt?lang=hi", { method: "POST", headers: { "content-type": "audio/webm" }, body: new Uint8Array(400) });
+    enabled.sarvamSpeech = true;
+    config.speech.apiKey = "test-key";
+
+    const once = vi.fn(async (_url: string, _init?: RequestInit) => (once.mock.calls.length === 1 ? busy() : heard()));
+    vi.stubGlobal("fetch", once);
+    expect(await (await say()).json()).toEqual({ text: "हाँ", language: "hi-IN" });
+    expect(once).toHaveBeenCalledTimes(2);
+
+    const always = vi.fn(async (_url: string, _init?: RequestInit) => busy());
+    vi.stubGlobal("fetch", always);
+    expect((await say()).status).toBe(400);
+    expect(always).toHaveBeenCalledTimes(3);
+
+    // a connection that drops is tried again in the same way
+    const dropped = vi.fn(async (_url: string, _init?: RequestInit) => {
+      if (dropped.mock.calls.length < 3) throw new TypeError("fetch failed");
+      return heard();
+    });
+    vi.stubGlobal("fetch", dropped);
+    expect(await (await say()).json()).toEqual({ text: "हाँ", language: "hi-IN" });
+    expect(dropped).toHaveBeenCalledTimes(3);
+  });
+
+  it("sends a second request beside the first when Sarvam is slow to answer, and uses whichever answers", async () => {
+    vi.useFakeTimers();
+    try {
+      // the first request never comes back, as on a weak connection; the second answers at once
+      const slow = vi.fn((_url: string, _init?: RequestInit) =>
+        slow.mock.calls.length === 1 ? new Promise<Response>(() => undefined) : Promise.resolve(new Response(JSON.stringify({ transcript: "हाँ", language_code: "hi-IN" }))),
+      );
+      enabled.sarvamSpeech = true;
+      config.speech.apiKey = "test-key";
+      vi.stubGlobal("fetch", slow);
+
+      const answer = app.request("/api/voice/stt?lang=hi", { method: "POST", headers: { "content-type": "audio/webm" }, body: new Uint8Array(400) });
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(slow).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(slow).toHaveBeenCalledTimes(2);
+      expect(await (await answer).json()).toEqual({ text: "हाँ", language: "hi-IN" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("live mode (DEMO_MODE=false)", () => {

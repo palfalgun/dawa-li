@@ -32,6 +32,9 @@ export const app = new Hono();
 
 app.onError((err, c) => {
   if (err instanceof sarvam.NotConfigured) return c.json({ error: "key_not_set", message: err.message }, 501);
+  // Written down so a refused request can be traced. The message never holds a key or a phone number.
+  const cause = (err as { cause?: { code?: string; message?: string } }).cause;
+  console.error(`${c.req.method} ${c.req.path}: ${err.message}${cause ? ` (${cause.code ?? cause.message ?? "unknown cause"})` : ""}`);
   return c.json({ error: "bad_request", message: err.message }, 400);
 });
 
