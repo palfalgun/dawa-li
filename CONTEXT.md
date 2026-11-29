@@ -5,7 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 30 Nov 2026, 2:25 am IST (the idea deck has its team page and a confirmed
+Last updated: 30 Nov 2026, 2:50 am IST (at the pharmacy, "Tap to speak" leads into Wispr
+Flow where the page has no microphone of its own. The idea deck has its team page and a confirmed
 go-to-market plan; it still waits for a true line on how Wispr Flow was used. The phone page
 leads a first visitor one step at a time, with every control behind "All controls", and
 every page has the one wide frame and fills it).
@@ -315,13 +316,31 @@ have Flow built in depends on Wispr opening its API; until then Flow sits beside
    device, the free plan has a weekly limit, the API is closed, it rewrites speech, and
    its "improve the model" setting is on by default.
 
+**"Tap to speak" and Flow.** A page cannot start Flow: Flow shows its bubble only for a
+text box that has the cursor in it. And a phone that opens the laptop's address on the same
+Wi-Fi gets no microphone for the page at all: a browser gives a page its microphone only on
+an `https` address or on `localhost` (`ownMicPossible` in `pages/Counter.tsx`). So:
+
+- Where the page can have no microphone of its own, "Tap to speak" puts the cursor in the
+  text box. The person then taps Flow's bubble, speaks and taps its tick.
+- From then on the page sends whatever lands in the box in one piece, one word or a number
+  too. Typing, a letter at a time, still waits for Send.
+- After each question that is spoken to, the page puts the cursor back in the box, so the
+  bubble is there again. For a question answered by a tap it takes the cursor out, so no
+  keyboard covers the answers.
+- Where the page has its own microphone, "Tap to speak" is that microphone as before, and
+  "Speak through Wispr Flow" beside it does the above. "Use this page's microphone" leads back.
+- The one tap on Flow's own bubble cannot be taken away by a page.
+
 **How ready the counter is for Flow's text.** We ran the parser on 1,016 sentences written
 the way Flow is documented to write them (simulated; not Flow's real output). It read 628
 correctly before 29 Nov and 819 after that day's fixes. Of the sentences in the page's own
 language that the parser alone still gets wrong, 10 are whole prescriptions that the page
 now splits into medicines and 19 are asked again; none is read back wrongly. No sentence
 that was read correctly is asked again. The page was checked in Chrome with text put into
-the box the way a dictation tool puts it in. **It has not been tried with Flow itself.**
+the box the way a dictation tool puts it in. **It has not been tried with Flow itself.** On 30 Nov Falgun opened the page on an Android
+phone with Flow installed: Flow's bubble appeared beside the page's text box in Chrome.
+Whether Flow's words reach the page, and what Flow writes, is not yet seen.
 
 ### 5.9 One language on screen
 
@@ -739,6 +758,11 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       Done 29 Nov: the word lists read the spellings a dictation tool writes, and a
       sentence that carries a dose is never a "sahi hai" (section 9).
       Done 29 Nov evening: C7 to C9 below.
+      Done 30 Nov: "Tap to speak" leads into Flow where the page has no microphone
+      (section 5.8). Checked in Chrome with words put into the box the way a dictation tool
+      puts them, 66 checks, on the version before one last small change (the big button
+      stays on the page's own microphone wherever a browser can give one); that change was
+      not run again. Not tried with Flow itself.
       Still to do: try Flow on a real phone against the counter page, ten sentences in
       Hinglish mode and ten in Hindi mode, and write down exactly what Flow writes. Say in
       the README, video and deck how we used Flow. Ask the organisers whether teams can
@@ -847,6 +871,11 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **30 Nov** At the pharmacy, "Tap to speak" leads into Wispr Flow where the page has no
+  microphone of its own. Falgun tried the page on a phone at the laptop's address: the page
+  got no microphone there, and Flow's bubble showed only once the text box was tapped. A
+  page cannot start Flow, so the button puts the cursor in the box, and the page then sends
+  what lands there by itself (section 5.8).
 - **30 Nov** The place where the plan is recorded is called the **pharmacy** in everything a
   user reads. Falgun found "Counter" in the menu hard to place: without "medicine" before
   it, it does not say where the patient collects the tablets. Names in the code and the
@@ -1093,9 +1122,9 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - Team changes: the dashboard's text says teams were locked when Round 2 started on
   27 Nov. The logged-in dashboard is the final word.
 - What does Flow really write for "BD", "1-0-1", "ek shunya ek" and "aadhi goli", in
-  Hinglish mode and in Hindi mode? Our test sentences are simulated (section 5.8). Does
-  its bubble appear over the counter's text box in Chrome on Android, and do the words
-  reach the page? Nobody has tried.
+  Hinglish mode and in Hindi mode? Our test sentences are simulated (section 5.8). Its
+  bubble does appear beside the page's text box in Chrome on Android (seen 30 Nov). Do the
+  words reach the page, and is a number sent by itself? Not yet seen.
 - Which device runs Flow for the demo? There is no Linux app, and Falgun's laptop is Linux.
 - Can the later app have Flow built in? Only if Wispr opens its API. Otherwise the
   caretaker needs two apps, ours and Flow. A question for Wispr's people at the finale.
