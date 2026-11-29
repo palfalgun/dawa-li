@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode, type Ref } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { COLOUR_HEX, SLOTS, en, getPack, isColour, type ConfigView, type Cue, type Medicine, type Pack, type Slot } from "@dawa/core";
 import { api } from "../api";
@@ -322,7 +322,23 @@ export function MedicineCard({ med, pack, index, onRemove, footer }: { med: Omit
 export const packOf = (code: string | undefined) => getPack(code);
 
 /** A round microphone button that shows whether the page is speaking, listening or idle. */
-export function MicButton({ state, onClick, disabled, label }: { state: "idle" | "speaking" | "listening" | "busy"; onClick: () => void; disabled?: boolean; label?: string }) {
+/**
+ * `meter` is a bar that shows how loud the microphone is while the page listens. The page
+ * moves it itself (its width, many times a second), so nothing is drawn again for each reading.
+ */
+export function MicButton({
+  state,
+  onClick,
+  disabled,
+  label,
+  meter,
+}: {
+  state: "idle" | "speaking" | "listening" | "busy";
+  onClick: () => void;
+  disabled?: boolean;
+  label?: string;
+  meter?: Ref<HTMLSpanElement>;
+}) {
   const text = label ?? { idle: "Tap to speak", speaking: "Speaking…", listening: "Listening… tap to stop", busy: "One moment…" }[state];
   return (
     <button
@@ -337,7 +353,14 @@ export function MicButton({ state, onClick, disabled, label }: { state: "idle" |
       <span className={`grid size-11 place-items-center rounded-full bg-white/18 ${state === "listening" ? "animate-listen" : ""}`}>
         <Icon name={state === "listening" ? "stop" : "mic"} size={21} />
       </span>
-      {text}
+      <span className="grid gap-1.5 text-left">
+        {text}
+        {meter && state === "listening" ? (
+          <span className="block h-1 overflow-hidden rounded-full bg-white/25" aria-hidden="true">
+            <span ref={meter} className="block h-full origin-left rounded-full bg-white transition-transform duration-100" style={{ transform: "scaleX(0)" }} />
+          </span>
+        ) : null}
+      </span>
     </button>
   );
 }

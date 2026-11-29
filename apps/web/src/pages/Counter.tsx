@@ -92,7 +92,11 @@ const EXAMPLE_CUE: Record<CueKind, Cue> = {
 const TIME_CHIPS: Slot[][] = [["morning"], ["afternoon"], ["night"], ["morning", "night"]];
 
 /** How long to listen. A phone number or a whole medicine takes longer to say than "sahi hai". */
-const LISTEN_MS: Partial<Record<CounterStep, number>> = { phone: 15_000, medicine: 15_000, mark: 12_000 };
+const LISTEN_MS: Partial<Record<CounterStep, number>> = { phone: 20_000, medicine: 25_000, mark: 12_000 };
+/** The pause that ends an answer. A number is said in two halves, and a medicine giver stops to think. */
+const PAUSE_MS: Partial<Record<CounterStep, number>> = { phone: 2200, medicine: 1800, mark: 1500 };
+/** How long to wait for the first word. Someone may have to look the number up. */
+const WAIT_MS: Partial<Record<CounterStep, number>> = { phone: 9000, medicine: 9000 };
 /** A microphone that comes back empty this quickly is missing or blocked, not a silent person. */
 const BROKEN_MIC_MS = 1000;
 /**
@@ -201,8 +205,13 @@ export function Counter() {
   /** The language the page speaks to the family and the medicine giver. Not the patient's. */
   const [ui, setUi] = useState<LangCode>("hi");
   const [conv, setConv] = useState<CounterState | null>(null);
-  const [mic, setMic] = useState<"idle" | "speaking" | "listening">("idle");
+  const [mic, setMic] = useState<"idle" | "speaking" | "listening" | "busy">("idle");
   const [noMic, setNoMic] = useState(false);
+  /**
+   * The page listened and no words came back. The person is told which it was, and not left
+   * guessing: nothing was heard, or something was said that the speech service did not read.
+   */
+  const [unheard, setUnheard] = useState<"silence" | "unread" | false>(false);
   const [given, setGiven] = useState<Given | null>(null);
   const [typed, setTyped] = useState("");
   /** True while dictated words sit in the box, about to be sent. */
@@ -218,6 +227,8 @@ export function Counter() {
   const activity = useRef<AbortController | null>(null);
   const noMicRef = useRef(false);
   const typedBox = useRef<HTMLTextAreaElement>(null);
+  // The bar in the microphone button. It is moved directly, many times a second.
+  const meter = useRef<HTMLSpanElement>(null);
   const landTimer = useRef<number | null>(null);
   const top = useRef<HTMLDivElement>(null);
 
@@ -245,16 +256,30 @@ export function Counter() {
       return setMic("idle");
     }
     setMic("listening");
+    setUnheard(false);
     const began = performance.now();
+    let unread = false;
     // A look or a purpose is spoken on the call in the family's own words, so it is heard in
     // the language of the calls. Everything else is heard in the counter's language.
     const ownWords = state.step === "mark" && (state.draft?.kind === "look" || state.draft?.kind === "purpose");
     const ear = ownWords && state.language ? getPack(state.language) : pack;
-    const answer = await listen(ear.code, ear.bcp47, LISTEN_MS[state.step] ?? 8000, signal);
+    const answer = await listen(ear.code, ear.bcp47, LISTEN_MS[state.step] ?? 8000, signal, {
+      pauseMs: PAUSE_MS[state.step],
+      waitMs: WAIT_MS[state.step],
+      onLevel: (level) => {
+        if (meter.current) meter.current.style.transform = `scaleX(${level.toFixed(2)})`;
+      },
+      onWorking: () => {
+        if (!signal.aborted) setMic("busy");
+      },
+      onUnread: () => (unread = true),
+    });
     if (signal.aborted) return;
     setMic("idle");
     if (!answer?.text) {
-      if (performance.now() - began < BROKEN_MIC_MS) flagNoMic(true);
+      if (unread) setUnheard("unread");
+      else if (performance.now() - began < BROKEN_MIC_MS) flagNoMic(true);
+      else setUnheard("silence");
       return;
     }
     flagNoMic(false);
@@ -352,6 +377,7 @@ export function Counter() {
     stopLanding();
     setGiven(shown);
     setTyped("");
+    setUnheard(false);
     put(next);
     // Read back and confirmed: only now is there a plan to save.
     if (next.step === "confirmed") void savePlan(next);
@@ -363,6 +389,7 @@ export function Counter() {
     setTyped("");
     setSaving({ status: "idle" });
     flagNoMic(false);
+    setUnheard(false);
     put(counterStart());
   }
 
@@ -374,6 +401,7 @@ export function Counter() {
     stopLanding();
     setMic("idle");
     setGiven(null);
+    setUnheard(false);
     setSaving({ status: "idle" });
     put(null);
   }
@@ -531,7 +559,8 @@ export function Counter() {
                     state={mic}
                     onClick={onMic}
                     disabled={busy || engines().listen === "none" || (reading && mic === "speaking")}
-                    label={mic === "speaking" ? (reading ? "Reading the plan back…" : "Speaking… tap to answer now") : undefined}
+                    label={mic === "speaking" ? (reading ? "Reading the plan back…" : "Speaking… tap to answer now") : mic === "busy" ? "Reading what you said…" : undefined}
+                    meter={engines().listen === "sarvam" ? meter : undefined}
                   />
                 ) : null}
                 {!busy ? (
@@ -543,13 +572,23 @@ export function Counter() {
                   <p role="status" className="flex basis-full items-center gap-2 text-[0.92rem] font-[600] text-amber">
                     <Icon name="alert" size={17} className="shrink-0" /> No microphone. Tap or type your answer.
                   </p>
+                ) : unheard && mic === "idle" && canAnswer ? (
+                  <p role="status" className="flex basis-full items-center gap-2 text-[0.92rem] font-[600] text-amber">
+                    <Icon name="alert" size={17} className="shrink-0" />{" "}
+                    {unheard === "unread"
+                      ? "That could not be read: the speech service did not answer. Check the internet connection, then tap the microphone and say it again, or type it."
+                      : "Nothing was heard. Tap the microphone and say it again, or type it."}
+                  </p>
                 ) : null}
               </div>
             ) : null}
 
             {/* ---------- what goes with this question ---------- */}
             <div className="mt-4 grid grid-cols-1 gap-3">
-              {conv.step === "phone" ? <Hint>Say the ten digits one by one, or type them. The number is read back before anything else happens.</Hint> : null}
+              {conv.step === "phone" && conv.phonePart ? <NumberSoFar digits={conv.phonePart} onClear={() => tapSaid(pack.chips.reject)} /> : null}
+              {conv.step === "phone" ? (
+                <Hint>Say all ten digits, in one go or in two halves, or type them. The page keeps what it has heard, and reads the whole number back before anything else happens.</Hint>
+              ) : null}
 
               {conv.step === "phoneConfirm" ? <p className="rounded-card border border-line bg-white px-5 py-4 text-center text-[clamp(1.7rem,1.2rem+2.4vw,2.4rem)] font-[720] tracking-[0.04em] tabular-nums">{spaced(conv.phone)}</p> : null}
 
@@ -920,6 +959,35 @@ function StartScreen({
         </p>
       </section>
     </Shell>
+  );
+}
+
+/** The digits of the number heard so far, in the ten places a number has. */
+function NumberSoFar({ digits, onClear }: { digits: string; onClear: () => void }) {
+  const half = (from: number) => (
+    <span className="flex gap-1">
+      {Array.from({ length: 5 }, (_, i) => digits[from + i] ?? "").map((digit, i) => (
+        <span key={i} className={`grid h-11 w-8 place-items-center rounded-lg text-[1.3rem] font-[720] tabular-nums ${digit ? "bg-teal-soft text-teal-deep" : "bg-ink/6 text-muted/60"}`}>
+          {digit || "·"}
+        </span>
+      ))}
+    </span>
+  );
+  return (
+    <div role="status" className="animate-rise rounded-card border border-line bg-white px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <p className="text-[0.88rem] font-[620] text-muted">
+          Heard {digits.length} of 10 digits. Say the rest.
+        </p>
+        <button type="button" onClick={onClear} className="rounded-full px-3 py-1.5 text-[0.86rem] font-[620] text-muted hover:bg-ink/6 hover:text-ink">
+          Clear and start the number again
+        </button>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1.5" aria-label={`Digits heard so far: ${digits.split("").join(" ")}`}>
+        {half(0)}
+        {half(5)}
+      </div>
+    </div>
   );
 }
 
