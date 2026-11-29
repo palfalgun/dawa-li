@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 11:45 pm IST (the call is spoken by a woman, in sentences that
-run on like speech; a greeting at pickup is never a yes).
+Last updated: 29 Nov 2026, 11:50 pm IST (the home page's first screen asks the call's
+question of a name that changes: "Papa, did you take your medicine?", then Maa, Dada ...).
 
 ---
 
@@ -63,9 +63,10 @@ which are shared.
 
 **Late on 29 Nov the teammate's session made four changes**, after running the app: one
 language switch for the whole app (section 5.9), a modal in place of the browser's
-pop-ups, the on-screen phone drawn in a hand, and the home page as a landing page
-(section 9). They touch `ui.tsx`, `main.tsx` and all four pages, and the teammate pushes
-them straight to `main`: pull before changing those files again.
+pop-ups, the on-screen phone drawn in a hand, and the home page as a landing page, which
+opens on the call's question (section 9). They touch `ui.tsx`, `main.tsx` and all four
+pages, and the teammate pushes them straight to `main`: pull before changing those files
+again.
 
 | Track | Owner | Owns these files |
 | --- | --- | --- |
@@ -362,6 +363,7 @@ apps/web/           React, Vite, Tailwind 4
   src/components/ui.tsx   Shell, Button, Chip, Said, MicButton, CueMark, MedicineCard,
                           LanguageSwitch and useLanguage (section 5.9), useDialog (the modal)
   src/components/Steps.tsx  the three steps on the home page, with a picture for each
+  src/components/TextRotate.tsx  a word that changes in place: the name on the home page
   src/assets/steps/       those pictures: our own screens, in Hindi and in English
   src/voice/speech.ts     speak() and listen(): Sarvam, or the browser, or captions only
   src/api.ts              every call to the server
@@ -372,6 +374,12 @@ language switch's pill slides, and the home page's pictures arrive in pieces. It
 small and short. Someone who has asked their device for less movement gets none of the
 sliding or growing (`MotionConfig reducedMotion="user"` in `main.tsx`, and `useReducedMotion`
 where a size is animated). Nothing waits hidden for an animation to show it.
+
+**One thing moves by itself:** the name on the home page's first screen changes every 2.6
+seconds (`Asked` in `Home.tsx`). Whatever moves by itself can be made to stand still. The
+name rests while the pointer is on its line and while the line is off the screen. A button
+that the Tab key brings into view stops it. For someone who has asked their device for
+less movement it never starts.
 
 **Three ideas hold it together**
 
@@ -629,7 +637,9 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       in English, so a script that speaks or dictates Hindi at the counter must first choose
       हिन्दी at the top right, and the answers to tap read "Yes", not "हाँ", until it does.
       Run the script once more before recording. The README's steps and its three pictures
-      were brought in line.
+      were brought in line. Later that night, after the call's sentences were rewritten,
+      the README's picture of the phone page was taken again; the other pictures, and the
+      five on the home page, were compared with the screens and still match.
 - [x] **P7 Live mode** (`DEMO_MODE=false`, section 6). Done 29 Nov: no sample patient or
       sample answers, demo routes refused, links that cannot be guessed, no list of
       patients, the real phone rung on schedule when the calling keys are set, limits on
@@ -714,6 +724,15 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       does. Checked in Chrome at both sizes, with less movement asked for, and in live
       mode: 68 checks. **The three steps' pictures are captures of our own screens:** when
       the counter's read-back, the phone or the family page changes its look, take them again.
+- [x] **C15 The call's question on the first screen, asked of a name that changes**
+      (`TextRotate.tsx`, `Home.tsx`). Done 29 Nov: "Papa, did you take your medicine?",
+      then Maa, Dada, Dadi, Nana and Nani; with the app in Hindi, "पापा, क्या आपने दवा ले
+      ली?". The question is the pack's `call.ask` and the names are the counter's six
+      (`PATIENT_LABELS`), so the line follows the app's language and any new wording of the
+      question. Checked in Chrome at both sizes, in both languages, with less movement
+      asked for, and in live mode: 72 checks. The cutting of a word into letters was
+      checked for Hindi, Bengali and Telugu, also the way an older browser cuts them: 26
+      checks. **Not checked:** on a real phone, and with a screen reader.
 
 ### Later
 
@@ -723,6 +742,18 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **29 Nov** The first screen asks the call's own question of a name that changes. The
+  teammate brought the component: Text Rotate, from Fancy Components by Daniel Petho, MIT
+  licence. It was written again for this repo on `framer-motion`, the one library for
+  movement, and is credited in its file and in the README.
+- **29 Nov** The words on that line are not written on the page. The question is the
+  pack's `call.ask`, shown as it is; only on screen does an English first letter follow
+  the comma in small. The names are the six the counter offers. So the line needs no
+  change when the call's wording changes: it took up "क्या आपने दवा ले ली?" by itself.
+- **29 Nov** The box of the changing name always has the width of its widest name, so
+  nothing beside it moves and the line never breaks in a new place. A Hindi letter moves
+  together with its vowel sign, and a joined letter stays joined. A screen reader, and
+  someone who copies the line, gets the sentence whole and once.
 - **29 Nov** The call is spoken by a woman, and says so in its grammar. Falgun heard the
   first real calls: the voice was a woman's while the sentences said "yaad dilane wala
   sahayak", and the medicines sounded like a list being read. The Hindi and English call
@@ -919,6 +950,9 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - The counter page's own final question ("... sab sahi hai?") still counts as a yes if a
   microphone hears it. Like the phone page, the counter page now waits a third of a second
   after its last word before it listens. Is that enough in a real room? Not checked by ear.
+- The changing name on the home page cannot be stopped by touch: a finger cannot rest on
+  a line, and its stop button is reached with a keyboard or a screen reader. Is that
+  enough, or should a tap on the name stop it too?
 - "Request a demo": where would a request go? An address to write to has to be one the
   team is happy to publish; a form stores people's names and numbers, and needs a privacy
   note and someone to read it. Until that is settled the home page's button opens the
