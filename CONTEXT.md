@@ -5,7 +5,7 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 30 Nov 2026, 3:15 am IST (the demo call is spoken exactly as the rest of the
+Last updated: 30 Nov 2026, 4:20 am IST (a check of the whole site found four small faults, now fixed (section 9). the demo call is spoken exactly as the rest of the
 app, with no phone-line filter, at the agent's pace, and every sentence is made ahead. The
 whole site follows the one language switch, labels included; the phone page has a two-way
 switch, "Step by step" or "All controls". At the pharmacy, "Tap to speak" leads into Wispr
@@ -884,6 +884,16 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **30 Nov** A check of the whole site, in both languages, at 1280 and 360 px, in demo and
+  live mode, found no page errors and four faults, now fixed. A box plan's strip that does
+  not fit its box was told "that is the same as an earlier medicine"; now it is only asked
+  for pen lines, and the screen says why. Medicines dictated together kept "next medicine:"
+  and "अगली दवा" in their words on screen. The sample answer for "how the tablet looks" was
+  in the app's language, not the language of the calls. And English screens named the call's
+  language in Hindi script ("spoken in हिन्दी"). Still open from that check: a sample run at
+  the pharmacy replaces the sample patient's plan (it uses his number, which is why a real
+  call to it stays refused); "Call now" resets that time's dose; English results say "he" for
+  every patient; the pharmacy keeps nothing across a reload.
 - **30 Nov** One sound everywhere: the demo call is played as the pharmacy page is, with no
   phone-line filter, and the pages speak at the agent's pace, 1.1, not 1. Falgun heard the
   demo call as a different voice from the agent and from the rest of the app. Every
