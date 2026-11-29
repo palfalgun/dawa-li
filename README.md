@@ -3,6 +3,9 @@
 A phone call that tells older patients who cannot read which tablet to take, in their own
 language, and tells the family when a dose is missed.
 
+Voice is the main way in at both ends. The plan is recorded by speaking at the hospital
+medicine counter, and the patient answers the daily call by saying "haan".
+
 Built for the Scaler × Wispr Flow "India Runs on Voice" hackathon, Healthcare track.
 
 ## Run it
@@ -16,7 +19,8 @@ the browser's own speech and an on-screen keypad phone.
 
 ## Try it in three minutes
 
-Nothing here needs a microphone: every question can also be answered by tapping.
+Nothing here needs a microphone: every question can also be answered by tapping. The home
+page shows the same steps.
 
 1. **The daily call.** Open <http://localhost:8080/phone/sample>. The clock is frozen at
    7:55 am. Press **8:00 am** and the on-screen keypad phone rings. Press **Answer**. It
@@ -36,6 +40,31 @@ Nothing here needs a microphone: every question can also be answered by tapping.
    and each is still marked, read back and confirmed on its own.
 
 Use Chrome or Edge on a laptop. Firefox can speak but cannot listen, so there you tap.
+
+## How it works
+
+1. **At the medicine counter, once a month.** A family member opens the page. The medicine
+   giver explains each strip aloud. The page listens, the family marks each strip, the page
+   reads the plan back, and it is saved only after "sahi hai".
+2. **At home, every day.** The patient's keypad phone rings at medicine time: "Ek lakeer
+   wale patte se ek goli, khane ke baad. Dawa li?" He says "haan".
+3. **The family** sees today's doses and is told about a missed dose, a parent who feels
+   unwell, and tablets that are running out.
+
+The patient installs nothing. His phone only has to ring.
+
+## Where the voice comes from
+
+| Job | With no keys | Optional |
+| --- | --- | --- |
+| Hearing the medicine giver at the counter | The browser's own listening, or typing and tapping | Wispr Flow, an app on the device that types what is said into the page's text box (no key). Sarvam speech-to-text (`SARVAM_API_KEY`) |
+| Speaking to the family and the patient | The browser's own voice | Sarvam text-to-speech (`SARVAM_API_KEY`) |
+| Calling the patient | A keypad phone drawn on the screen | A real call through Sarvam Voice Agents (`SARVAM_AGENT_API_KEY` and its ids) |
+
+The words are turned into doses by fixed rules with tests, not by an AI model, so the same
+words always give the same plan. When the words are unclear the page asks again; it does
+not guess. Every sentence the patient hears is fixed text in a language file
+(`packages/core/src/packs/`).
 
 ## Keys (all optional)
 
@@ -66,26 +95,28 @@ DEMO_MODE=false docker compose up --build -d
 
 It is still a prototype: there is no sign-in yet, and the data is one file.
 
-## How it works
-
-1. **At the medicine counter, once a month.** A family member opens the page. The medicine
-   giver explains each strip aloud. The page listens, the family marks each strip, the page
-   reads the plan back, and it is saved only after "sahi hai".
-2. **At home, every day.** The patient's keypad phone rings at medicine time: "Ek lakeer
-   wale patte se ek goli, khane ke baad. Dawa li?" He says "haan".
-3. **The family** sees today's doses and is told about a missed dose, a parent who feels
-   unwell, and tablets that are running out.
-
 ## What it never does
 
 - Give medical advice, or change a dose.
 - Count silence or an unclear answer as "yes".
 - Let an AI model write what the patient hears. Every sentence is fixed text.
+- Save a plan that was not read back and confirmed.
+
+`CONTEXT.md`, section 5.7, has all seven rules.
 
 ## Status
 
 A working prototype, not a medical device, and not for use with real patients yet.
-`CONTEXT.md` has the full design, the task list and what is built so far.
+
+- Built: the counter page, the on-screen phone, the family page, Hindi and English, demo
+  mode and live mode. 238 automated tests cover the dose rules, the answer sorter, the
+  counter conversation, the calls and the server. Every push starts the app with Docker
+  and no keys.
+- Not done yet: a real call to a real keypad phone (the code is tested against a stand-in
+  for Sarvam), a run with Wispr Flow itself on the counter page, a trial with real patients
+  and caretakers, and sign-in.
+
+`CONTEXT.md` has the full design, the task list and the decisions.
 
 ## Develop
 
