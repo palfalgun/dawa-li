@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 7:26 pm IST (a one-click deploy file for a live link is in the repo;
-the link itself still needs Falgun's account with the host).
+Last updated: 29 Nov 2026, 7:31 pm IST (a refill warning now goes away when a new plan is
+recorded; the README has pictures of the three pages).
 
 ---
 
@@ -300,7 +300,7 @@ apps/server/        Hono server, bundled into one file
   src/engine.ts       runs calls and the schedule; real calls through Sarvam
   src/sarvam.ts       everything that talks to Sarvam
   src/app.ts          the HTTP API, and serving the built pages
-  test/api.test.ts    23 tests: a morning dose end to end with no keys; real calls with Sarvam stubbed; live mode
+  test/api.test.ts    24 tests: a morning dose end to end with no keys; real calls with Sarvam stubbed; live mode
 apps/web/           React, Vite, Tailwind 4
   src/pages/          Home, Counter, Family, Phone (all built)
   src/components/ui.tsx   Shell, Button, Chip, Said, MicButton, CueMark, MedicineCard
@@ -438,7 +438,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 ### Done
 
 - [x] Brain: parser, answer sorter, call flow, practice call, Hindi and English packs. 102 tests.
-- [x] Server: storage, demo clock, schedule, retries, alerts, API. 23 tests with no keys.
+- [x] Server: storage, demo clock, schedule, retries, alerts, API. 24 tests with no keys.
 - [x] Sarvam connectors: speech and real calls (untested).
 - [x] Web: design, shared components, speech module, home page.
 - [x] Docker: `Dockerfile`, `docker-compose.yml`, `.env.example`. The bundle runs alone.
@@ -542,6 +542,10 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **29 Nov** "The tablets are running out" belongs to the plan it is about. When a new plan
+  is recorded for the patient, the family no longer sees the old plan's warning. Before,
+  a family that had just collected a new month of tablets was still told they were
+  running out.
 - **29 Nov** The prototype is a website with everything the later app would have. The later
   product is an app that one caretaker in the family installs; the patient installs
   nothing. Wispr Flow is the listening layer at the counter, because the counter is busy and
@@ -696,7 +700,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 ```bash
 npm install          # once
 npm run dev          # server on :8080 and pages on :5173, both reloading
-npm test             # 238 tests
+npm test             # 239 tests
 npm run typecheck
 npm run build        # dist/server.mjs and dist/public
 npm start            # run the build on :8080
