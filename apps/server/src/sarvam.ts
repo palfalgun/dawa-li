@@ -151,6 +151,7 @@ export interface CallScript {
   unwell: string;
   unclear: string;
   giveUp: string;
+  who: string;
 }
 
 /**
@@ -171,6 +172,10 @@ export async function placeCall(opts: { phone: string; language: string; script:
         app_version: a.appVersion,
         connection_config: { connection_id: a.connectionId, agent_phone_number: a.agentPhone },
         agent_variables: {
+          // The agent's own first line is {{opening}}, so it says our sentence even if the
+          // override below is ever dropped. Its defaults name no tablet.
+          opening: opts.script.opening,
+          reply_who: opts.script.who,
           reply_yes: opts.script.yes,
           reply_later: opts.script.later,
           reply_repeat: opts.script.repeat,

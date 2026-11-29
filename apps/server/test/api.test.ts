@@ -253,6 +253,8 @@ describe("a real phone call", () => {
         },
       });
       expect(sent.app_config.agent_variables).toEqual({
+        opening: sent.app_config.app_overrides.initial_bot_message,
+        reply_who: "मैं दवा याद दिलाने वाला कंप्यूटर सहायक हूँ। आपके परिवार ने मुझे लगाया है।",
         reply_yes: "बहुत अच्छा। धन्यवाद।",
         reply_later: "ठीक है। आधे घंटे में फिर फ़ोन आएगा।",
         reply_repeat: "फिर से सुनिए। सुबह के आठ बजे हैं। लाल निशान वाले पत्ते से एक गोली, खाने के बाद। दवा ली?",

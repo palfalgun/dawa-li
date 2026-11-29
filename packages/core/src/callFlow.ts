@@ -206,5 +206,7 @@ export function callScript(ctx: CallContext, pack: Pack) {
     unwell: r([{ t: "unwell" }]),
     unclear: r([{ t: "unclear" }]),
     giveUp: r([{ t: "giveUp" }]),
+    // for "who is calling?": it is a computer helper, and it never pretends to be a person
+    who: r([{ t: "intro" }]),
   };
 }
