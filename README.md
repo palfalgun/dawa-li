@@ -29,6 +29,11 @@ Nothing here needs a microphone: every question can also be answered by tapping.
 4. **The counter.** Open <http://localhost:8080/counter> and record a plan by voice, or
    press **Try a sample** at each step. The plan is saved only after it is read back and
    confirmed, and a practice call then rings on the phone page.
+5. **The whole prescription in one go.** At the medicine step, put the cursor in the text
+   box and dictate with a tool that types for you (the box is built for Wispr Flow), or
+   paste: "Sugar ki goli subah aur raat ek-ek, khane ke baad. BP ki goli subah ek, khali
+   pet. Raat ko aadhi goli, khane ke baad." The page takes the three medicines one by one,
+   and each is still marked, read back and confirmed on its own.
 
 Use Chrome or Edge on a laptop. Firefox can speak but cannot listen, so there you tap.
 
