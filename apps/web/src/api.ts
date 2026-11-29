@@ -12,10 +12,21 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, body?: unknown, method = body === undefined ? "GET" : "POST"): Promise<T> {
+/** The counter PIN, when the server asks for one. Kept for this browser tab only, never written into a page. */
+const PIN = "dawa.pin";
+function pinHeader(): Record<string, string> {
+  try {
+    const pin = sessionStorage.getItem(PIN);
+    return pin ? { "x-counter-pin": pin } : {};
+  } catch {
+    return {};
+  }
+}
+
+async function request<T>(path: string, body?: unknown, method = body === undefined ? "GET" : "POST", extra: Record<string, string> = {}): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method,
-    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...extra },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
@@ -27,7 +38,17 @@ export const api = {
   config: () => request<ConfigView>("/config"),
   patients: () => request<PatientSummary[]>("/patients"),
   patient: (id: string) => request<PatientView>(`/patients/${id}`),
-  savePlan: (plan: PlanInput) => request<{ patientId: string; planId: string }>("/plans", plan),
+  savePlan: (plan: PlanInput) => request<{ patientId: string; planId: string }>("/plans", plan, "POST", pinHeader()),
+  /** Checks the counter PIN with the server and, when it is right, keeps it for this tab. Throws when it is wrong. */
+  unlockCounter: async (pin: string) => {
+    await request<{ ok: boolean }>("/counter/unlock", {}, "POST", { "x-counter-pin": pin });
+    try {
+      sessionStorage.setItem(PIN, pin);
+    } catch {
+      // a private window: the PIN is asked for again when the plan is saved
+    }
+  },
+  counterUnlocked: () => "x-counter-pin" in pinHeader(),
   callNow: (id: string, purpose: "dose" | "practice", slot?: Slot, channel?: "simulator" | "sarvam_phone") =>
     request<CallRecord>(`/patients/${id}/calls`, { purpose, slot, channel }),
   incoming: (id: string) => request<{ call: CallRecord | null; clock: ClockView }>(`/patients/${id}/incoming`),

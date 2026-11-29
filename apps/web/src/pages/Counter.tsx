@@ -209,6 +209,8 @@ export function Counter() {
   const [landing, setLanding] = useState(false);
   const [saving, setSaving] = useState<Saving>({ status: "idle" });
   const { config } = useConfig();
+  // A live counter can ask for a PIN before anyone records a plan.
+  const [unlocked, setUnlocked] = useState(api.counterUnlocked);
 
   // The newest state, for answers that arrive from a listener started on an earlier render.
   const convRef = useRef<CounterState | null>(null);
@@ -313,8 +315,24 @@ export function Counter() {
       rememberPatient(patientId);
       apply(counterSaved);
     } catch (err) {
+      // The PIN this tab remembers is missing or no longer right. Ask once, then save: nothing recorded is lost.
+      if (err instanceof ApiError && err.code === "pin_required") {
+        const pin = window.prompt("Enter the counter PIN to save this plan.")?.trim();
+        if (pin && (await unlock(pin)) === null) return void savePlan(state);
+      }
       const message = err instanceof ApiError ? err.message : "The server could not be reached. Check the connection and try again.";
       setSaving({ status: "failed", message });
+    }
+  }
+
+  /** Checks the counter PIN. Gives back what went wrong, or null when it is right. */
+  async function unlock(pin: string): Promise<string | null> {
+    try {
+      await api.unlockCounter(pin);
+      setUnlocked(true);
+      return null;
+    } catch (err) {
+      return err instanceof ApiError ? err.message : "The server could not be reached. Check the connection and try again.";
     }
   }
 
@@ -360,7 +378,7 @@ export function Counter() {
     put(null);
   }
 
-  if (!conv) return <StartScreen ui={ui} onLanguage={setUi} onStart={start} />;
+  if (!conv) return <StartScreen ui={ui} onLanguage={setUi} onStart={start} needsPin={Boolean(config?.counter.pin) && !unlocked} onUnlock={unlock} />;
 
   const callPack = getPack(conv.language ?? ui);
   const reading = conv.step === "final" && !conv.readOut;
@@ -807,8 +825,30 @@ function LanguageSwitch({ ui, onChange }: { ui: LangCode; onChange: (code: LangC
   );
 }
 
-function StartScreen({ ui, onLanguage, onStart }: { ui: LangCode; onLanguage: (code: LangCode) => void; onStart: () => void }) {
+function StartScreen({
+  ui,
+  onLanguage,
+  onStart,
+  needsPin,
+  onUnlock,
+}: {
+  ui: LangCode;
+  onLanguage: (code: LangCode) => void;
+  onStart: () => void;
+  needsPin: boolean;
+  onUnlock: (pin: string) => Promise<string | null>;
+}) {
   const canListen = engines().listen !== "none";
+  const [pin, setPin] = useState("");
+  const [wrong, setWrong] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  async function tryPin(event: FormEvent) {
+    event.preventDefault();
+    if (!pin.trim() || checking) return;
+    setChecking(true);
+    setWrong(await onUnlock(pin.trim()));
+    setChecking(false);
+  }
   return (
     <Shell>
       <section className="max-w-[42rem]">
@@ -839,9 +879,40 @@ function StartScreen({ ui, onLanguage, onStart }: { ui: LangCode; onLanguage: (c
         </div>
         <p className="mt-1.5 text-[0.86rem] text-muted">The patient's own language, for the calls, is asked later.</p>
 
-        <Button onClick={onStart} className="mt-7 min-h-16 px-9 text-[1.15rem]">
-          <Icon name="mic" size={23} /> Start
-        </Button>
+        {needsPin ? (
+          <form onSubmit={tryPin} className="mt-7 max-w-[26rem] rounded-card border border-line bg-white px-5 py-4">
+            <label htmlFor="counter-pin" className="block text-[1rem] font-[680]">
+              Counter PIN
+            </label>
+            <p className="mt-1 text-[0.9rem] leading-relaxed text-muted">This counter is in real use: a saved plan makes the patient's phone ring every day. The PIN is with the counter's staff.</p>
+            <div className="mt-3 flex gap-2">
+              <input
+                id="counter-pin"
+                type="password"
+                inputMode="numeric"
+                autoComplete="off"
+                value={pin}
+                onChange={(e) => {
+                  setPin(e.target.value);
+                  setWrong(null);
+                }}
+                className="min-h-12 min-w-0 flex-1 rounded-full border border-ink/20 bg-white px-5 text-[1.05rem] tracking-[0.2em]"
+              />
+              <Button type="submit" look="dark" disabled={!pin.trim() || checking} className="shrink-0 px-5">
+                Unlock
+              </Button>
+            </div>
+            {wrong ? (
+              <p role="alert" className="mt-2 text-[0.92rem] font-[620] text-danger">
+                {wrong}
+              </p>
+            ) : null}
+          </form>
+        ) : (
+          <Button onClick={onStart} className="mt-7 min-h-16 px-9 text-[1.15rem]">
+            <Icon name="mic" size={23} /> Start
+          </Button>
+        )}
         <p className="mt-3 text-[0.88rem] text-muted">
           {canListen
             ? "Your browser will ask to use the microphone. Every question can also be answered by tapping or typing."
