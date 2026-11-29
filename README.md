@@ -159,3 +159,7 @@ npm test        # the call logic, in Hindi and English, and the server with no k
 The name that changes on the first page is adapted from "Text Rotate" in
 [Fancy Components](https://github.com/danielpetho/fancy) by Daniel Petho, which is under
 the MIT licence.
+
+The capsule on the first page drops in and opens the way the capsule does in the
+[Pestle Pharmacy Hero](https://21st.dev/@kedhareswer/components/pestle-pharmacy-hero) by
+Kedhareswer Naidu, which is under the MIT licence. The drawing is our own.
