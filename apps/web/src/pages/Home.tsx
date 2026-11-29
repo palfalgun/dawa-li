@@ -8,15 +8,16 @@ import counterHi from "../assets/steps/counter-hi.jpg";
 import familyEn from "../assets/steps/family-en.jpg";
 import familyHi from "../assets/steps/family-hi.jpg";
 import phone from "../assets/steps/phone.jpg";
+import { Capsule } from "../components/Capsule";
 import { Steps, TILES, type Step } from "../components/Steps";
 import { TextRotate } from "../components/TextRotate";
 import { Icon, PATIENT_LABELS, ServicePills, Shell, useConfig, useLanguage, usePatientLinks } from "../components/ui";
 
 /*
  * The first page, in two sections. First what the product is: the call's question, one
- * sentence, one button into the working demo, and the three steps. Then the demo itself:
- * how to try it in a minute, and what is switched on. Nobody is dropped into a page of
- * controls without being told what they are looking at.
+ * sentence, one button into the working demo, a capsule that opens beside them, and the
+ * three steps. Then the demo itself: how to try it in a minute, and what is switched on.
+ * Nobody is dropped into a page of controls without being told what they are looking at.
  */
 
 /**
@@ -194,30 +195,34 @@ export function Home() {
   return (
     <Shell>
       {/* ---------- section 1: what it is ---------- */}
-      <motion.section variants={opening} initial="hidden" animate="shown" className="max-w-[46rem] pt-2 sm:pt-6">
-        <motion.p variants={line} className="text-[0.86rem] font-[680] tracking-[0.08em] text-teal uppercase">
-          Voice-first · Healthcare
-        </motion.p>
-        <motion.h1 variants={line} className="mt-3 text-[clamp(2.3rem,1.5rem+3.6vw,4rem)] leading-[1.02] font-[780] tracking-[-0.035em]">
-          Dawa Li? <span className="native font-[700] text-teal">दवा ली?</span>
-        </motion.h1>
-        <motion.div variants={line} className="mt-3 sm:mt-4">
-          <Asked />
-        </motion.div>
-        <motion.p variants={line} className="mt-4 text-[clamp(1.08rem,1rem+0.4vw,1.3rem)] leading-relaxed text-muted">
-          A phone call that tells older patients who cannot read which tablet to take, in their own language, and tells the family when a dose is missed.
-        </motion.p>
-        <motion.div variants={line} className="mt-7 flex flex-wrap items-center gap-x-3 gap-y-2.5">
-          <Link to={start.to} className="group inline-flex min-h-14 items-center gap-2.5 rounded-full bg-teal px-7 text-[1.08rem] font-[680] text-white transition-colors hover:bg-teal-deep">
-            {start.label} <Icon name="arrow" size={20} className="transition-transform group-hover:translate-x-1" />
-          </Link>
-          <button type="button" onClick={toSteps} className="inline-flex min-h-14 items-center gap-2 rounded-full px-5 text-[1rem] font-[640] text-ink/80 transition-colors hover:bg-ink/6 hover:text-ink">
-            See how it works <Icon name="arrow" size={18} className="rotate-90" />
-          </button>
-        </motion.div>
-        <motion.p variants={line} className="mt-3 text-[0.9rem] text-muted">
-          {demo ? "It runs right here with a sample patient. No sign-up, and no microphone needed." : "A plan recorded at the counter starts the daily calls."}
-        </motion.p>
+      <motion.section variants={opening} initial="hidden" animate="shown" className="pt-2 sm:pt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-center lg:gap-x-10 xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div className="max-w-[46rem]">
+          <motion.p variants={line} className="text-[0.86rem] font-[680] tracking-[0.08em] text-teal uppercase">
+            Voice-first · Healthcare
+          </motion.p>
+          <motion.h1 variants={line} className="mt-3 text-[clamp(2.3rem,1.5rem+3.6vw,4rem)] leading-[1.02] font-[780] tracking-[-0.035em]">
+            Dawa Li? <span className="native font-[700] text-teal">दवा ली?</span>
+          </motion.h1>
+          <motion.div variants={line} className="mt-3 sm:mt-4">
+            <Asked />
+          </motion.div>
+          <motion.p variants={line} className="mt-4 text-[clamp(1.08rem,1rem+0.4vw,1.3rem)] leading-relaxed text-muted">
+            A phone call that tells older patients who cannot read which tablet to take, in their own language, and tells the family when a dose is missed.
+          </motion.p>
+          <motion.div variants={line} className="mt-7 flex flex-wrap items-center gap-x-3 gap-y-2.5">
+            <Link to={start.to} className="group inline-flex min-h-14 items-center gap-2.5 rounded-full bg-teal px-7 text-[1.08rem] font-[680] text-white transition-colors hover:bg-teal-deep">
+              {start.label} <Icon name="arrow" size={20} className="transition-transform group-hover:translate-x-1" />
+            </Link>
+            <button type="button" onClick={toSteps} className="inline-flex min-h-14 items-center gap-2 rounded-full px-5 text-[1rem] font-[640] text-ink/80 transition-colors hover:bg-ink/6 hover:text-ink">
+              See how it works <Icon name="arrow" size={18} className="rotate-90" />
+            </button>
+          </motion.div>
+          <motion.p variants={line} className="mt-3 text-[0.9rem] text-muted">
+            {demo ? "It runs right here with a sample patient. No sign-up, and no microphone needed." : "A plan recorded at the counter starts the daily calls."}
+          </motion.p>
+        </div>
+        {/* Beside the words on a wide screen, and under them on a narrow one, where it opens when it is scrolled to. */}
+        <Capsule className="mx-auto mt-10 block w-full max-w-[19rem] lg:mt-0 lg:max-w-none" />
       </motion.section>
 
       <Reveal id="how-it-works" labelledBy="how-it-works-title" className="mt-14 scroll-mt-6 sm:mt-20 sm:scroll-mt-24">
