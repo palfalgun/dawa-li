@@ -19,7 +19,9 @@ docker compose up --build
 ```
 
 Then open <http://localhost:8080> in Chrome. No keys and no `.env` file are needed: it uses
-the browser's own speech and an on-screen keypad phone.
+the browser's own speech and an on-screen keypad phone. The first page says what the
+product is and shows its three steps; its button, **Try the live demo**, opens the
+patient's phone.
 
 ## Try it in three minutes
 
