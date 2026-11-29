@@ -48,6 +48,24 @@ Copy `.env.example` to `.env` and fill it in; it explains each line. A page that
 missing key says "key not set". The sample patient's phone number is made up, so the
 server never rings it, with or without keys.
 
+## Run it for real
+
+Demo mode is the default, so the app can be tried with nothing set up. Live mode runs it as
+it would run for real, with nothing made up:
+
+```bash
+DEMO_MODE=false docker compose up --build -d
+```
+
+- The clock is the real time. Calls go out at 8:00 am, 2:00 pm and 9:00 pm, India time.
+- There is no sample patient, no sample answer and no reset: only plans recorded at the counter.
+- A plan's pages open only from its own link, which cannot be guessed. Nobody can list the patients.
+- With the Sarvam calling keys set, the patient's own phone rings. Without them, the phone on the screen.
+- Put it behind HTTPS (any host that runs a Docker container), and set `PUBLIC_URL` to that
+  address. A phone's browser gives a page its microphone only on an `https` address.
+
+It is still a prototype: there is no sign-in yet, and the data is one file.
+
 ## How it works
 
 1. **At the medicine counter, once a month.** A family member opens the page. The medicine
