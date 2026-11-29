@@ -122,13 +122,58 @@ function speakInBrowser(text: string, bcp47: string, signal?: AbortSignal): Prom
   });
 }
 
-async function speakWithSarvam(text: string, lang: string, signal?: AbortSignal): Promise<boolean> {
+/** What a page may ask of one sentence. */
+export interface SpeakOptions {
+  /** Play it the way a phone line carries a voice. For the phone on the screen. */
+  phoneLine?: boolean;
+}
+
+/** A real call leaves about this much between two sentences. Without it the sentences run into each other. */
+const AFTER_SENTENCE_MS = 250;
+
+let line: AudioContext | null = null;
+
+/**
+ * Makes a sentence sound the way a phone line carries it: little below 300 Hz, softer above
+ * 2.4 kHz, almost nothing above 4 kHz. The numbers were fitted to the recording of a real
+ * call, so the phone on the screen sounds like the patient's own phone and not like a
+ * loudspeaker. The same voice speaks either way.
+ */
+async function throughPhoneLine(audio: HTMLAudioElement): Promise<void> {
+  try {
+    line ??= new AudioContext();
+    // A browser holds a new audio context still until the page is touched, and then this never
+    // answers. A sentence must not wait for it, nor play into a context that is standing still.
+    await Promise.race([line.resume(), new Promise((resolve) => window.setTimeout(resolve, 200))]);
+    if (line.state !== "running") return;
+    const context = line;
+    const filter = (type: BiquadFilterType, hz: number, dB?: number) => {
+      const node = context.createBiquadFilter();
+      node.type = type;
+      node.frequency.value = hz;
+      // a shelf takes its size in dB; a pass filter with Q at -3 dB has no bump at its edge
+      if (dB === undefined) node.Q.value = -3;
+      else node.gain.value = dB;
+      return node;
+    };
+    const louder = context.createGain();
+    louder.gain.value = 1.25;
+    const chain = [filter("highpass", 300), filter("highshelf", 2400, -8), filter("lowpass", 3600), filter("lowpass", 4200), louder];
+    chain.forEach((node, i) => node.connect(chain[i + 1] ?? context.destination));
+    context.createMediaElementSource(audio).connect(chain[0]);
+  } catch {
+    // no such thing in this browser: the sentence plays as it is
+  }
+}
+
+async function speakWithSarvam(text: string, lang: string, signal?: AbortSignal, opts: SpeakOptions = {}): Promise<boolean> {
   try {
     const res = await ask("/api/voice/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, lang }) }, SPEECH_REQUEST_MS, signal);
     if (!res?.ok) return false;
     const url = URL.createObjectURL(await res.blob());
+    const audio = new Audio(url);
+    if (opts.phoneLine) await throughPhoneLine(audio);
     await new Promise<void>((resolve) => {
-      const audio = new Audio(url);
       playing = audio;
       const done = () => {
         URL.revokeObjectURL(url);
@@ -142,6 +187,7 @@ async function speakWithSarvam(text: string, lang: string, signal?: AbortSignal)
       });
       audio.play().catch(done);
     });
+    if (!signal?.aborted) await new Promise((resolve) => window.setTimeout(resolve, AFTER_SENTENCE_MS));
     return true;
   } catch {
     return false;
@@ -149,9 +195,9 @@ async function speakWithSarvam(text: string, lang: string, signal?: AbortSignal)
 }
 
 /** Says one sentence and resolves when it has finished. `lang` is "hi", `bcp47` is "hi-IN". */
-export async function speak(text: string, lang: string, bcp47: string, signal?: AbortSignal): Promise<void> {
+export async function speak(text: string, lang: string, bcp47: string, signal?: AbortSignal, opts?: SpeakOptions): Promise<void> {
   if (signal?.aborted || !text) return;
-  if (useSarvam && (await speakWithSarvam(text, lang, signal))) return;
+  if (useSarvam && (await speakWithSarvam(text, lang, signal, opts))) return;
   if (signal?.aborted) return;
   await speakInBrowser(text, bcp47, signal);
 }
