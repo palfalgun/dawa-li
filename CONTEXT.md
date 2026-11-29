@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 5:07 pm IST (the counter takes a whole prescription dictated in
-one go; Falgun's session now builds both tracks).
+Last updated: 29 Nov 2026, 5:44 pm IST (live mode: `DEMO_MODE=false` now runs the app as it
+would run for real, with nothing made up).
 
 ---
 
@@ -289,7 +289,7 @@ apps/server/        Hono server, bundled into one file
   src/engine.ts       runs calls and the schedule; real calls through Sarvam
   src/sarvam.ts       everything that talks to Sarvam
   src/app.ts          the HTTP API, and serving the built pages
-  test/api.test.ts    17 tests: a morning dose end to end with no keys; real calls and listening with Sarvam stubbed
+  test/api.test.ts    23 tests: a morning dose end to end with no keys; real calls with Sarvam stubbed; live mode
 apps/web/           React, Vite, Tailwind 4
   src/pages/          Home, Counter, Family, Phone (all built)
   src/components/ui.tsx   Shell, Button, Chip, Said, MicButton, CueMark, MedicineCard
@@ -329,21 +329,41 @@ apps/web/           React, Vite, Tailwind 4
 | Route | What it does |
 | --- | --- |
 | `GET /config` | Which services are on, languages, the clock |
-| `GET /patients`, `GET /patients/:id` | List, and one patient with plan, today's doses (of the plan in force only), alerts, calls |
+| `GET /patients`, `GET /patients/:id` | List (demo mode only: live, the list is empty), and one patient with plan, today's doses (of the plan in force only), alerts, calls |
 | `POST /plans` | Save a confirmed plan (body: the JSON above). Starts the practice call |
 | `POST /patients/:id/calls` | Call now: `{ purpose: "dose" or "practice", slot, channel }`. A real call (`channel: "sarvam_phone"`) is refused for the sample patient (403 `sample_patient`) and for a practice call (400 `dose_calls_only`) |
 | `GET /patients/:id/incoming` | The on-screen phone asks: is a call ringing? |
 | `POST /calls/:id/answer` | Pick up. Returns what to say and whether to listen |
 | `POST /calls/:id/heard` | `{ text, confidence }`, or `text: null` for silence. Returns the next step |
 | `POST /calls/:id/hangup` | Not picked up |
-| `GET` and `POST /demo/clock` | `{ set: "08:00" }` or `{ advanceMin: 30 }` |
-| `POST /demo/reset` | Back to the sample patient |
-| `POST /voice/tts`, `POST /voice/stt` | Sarvam speech. Answers 501 `key_not_set` without a key |
+| `GET` and `POST /demo/clock` | `{ set: "08:00" }` or `{ advanceMin: 30 }`. Moving it is refused in live mode |
+| `POST /demo/reset` | Back to the sample patient. Refused in live mode |
+| `POST /voice/tts`, `POST /voice/stt` | Sarvam speech. Answers 501 `key_not_set` without a key, 429 to a caller who asks too often, 413 to a recording over 2 MB |
 | `POST /hooks/sarvam` | Sarvam's call-result webhook |
 
-**The demo clock.** With `DEMO_MODE=true` (the default) the clock is frozen at 07:55 and
-moves only when asked, so a call fires when we say so. "Set 08:00" makes the morning call
-ring. With `DEMO_MODE=false` it uses real time.
+**Demo mode and live mode.** With `DEMO_MODE=true` (the default, and what the judges get)
+the clock is frozen at 07:55 and moves only when asked, so a call fires when we say so:
+"Set 08:00" makes the morning call ring. There is a sample patient, and the counter has
+sample answers, so everything can be shown with no microphone and no keys.
+
+With `DEMO_MODE=false` the app runs as it would for real, and nothing in it is made up:
+
+- The clock is the real time, and the schedule runs on it.
+- There is no sample patient, no sample answer, no "Reset demo" and no moving the clock.
+  The server refuses the demo routes.
+- There is no list of patients. A family reaches its plan only by its own link, and the id
+  in that link cannot be guessed (`newId`). The browser that recorded a plan remembers it,
+  so its menu leads back to it.
+- At medicine time the patient's own phone rings, when the Sarvam calling keys are set.
+  Without them it is the phone on the screen. The practice call stays on the screen.
+
+It needs HTTPS in front of it: a phone's browser gives a page its microphone only on an
+`https` address (or on `localhost`). It is still a prototype: there is no sign-in, and the
+data is one file.
+
+**The speech routes spend the Sarvam key**, and anyone who can open the page can call them.
+Each caller gets 60 requests a minute, a sentence is at most 600 letters and a recording
+at most 2 MB. A page that is refused falls back to the browser's own speech.
 
 **Voice in the browser** (`voice/speech.ts`): Sarvam through our server if the key is set,
 otherwise the browser's own speech (Chrome and Edge; Firefox cannot listen), otherwise
@@ -405,7 +425,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 ### Done
 
 - [x] Brain: parser, answer sorter, call flow, practice call, Hindi and English packs. 102 tests.
-- [x] Server: storage, demo clock, schedule, retries, alerts, API. 17 tests with no keys.
+- [x] Server: storage, demo clock, schedule, retries, alerts, API. 23 tests with no keys.
 - [x] Sarvam connectors: speech and real calls (untested).
 - [x] Web: design, shared components, speech module, home page.
 - [x] Docker: `Dockerfile`, `docker-compose.yml`, `.env.example`. The bundle runs alone.
@@ -440,6 +460,11 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       once by hand on a laptop with Docker, opening the pages in Chrome.
 - [ ] **P5** README, the 3-minute video, the pitch deck.
       README: a three-minute walkthrough and a keys table added 29 Nov. Video and deck open.
+- [x] **P7 Live mode** (`DEMO_MODE=false`, section 6). Done 29 Nov: no sample patient or
+      sample answers, demo routes refused, links that cannot be guessed, no list of
+      patients, the real phone rung on schedule when the calling keys are set, limits on
+      the speech routes. Checked in Chrome end to end by typing and dictating, with no
+      keys. Not done: hosting it on an `https` address, which needs an account with a host.
 - [ ] **P6 Wispr Flow** (section 5.8).
       Done 29 Nov: the word lists read the spellings a dictation tool writes, and a
       sentence that carries a dose is never a "sahi hai" (section 9).
@@ -489,6 +514,16 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **29 Nov** `DEMO_MODE=false` is live mode: the app as it would run for real, with nothing
+  made up (section 6). Demo mode stays the default, because the judges start the repo
+  with no keys and need something to see.
+- **29 Nov** Ids cannot be guessed. With no sign-in, the link to a family's page is the only
+  thing that protects it, and in live mode nobody can list the patients.
+- **29 Nov** In live mode a scheduled dose call goes to the patient's own phone when the
+  Sarvam calling keys are set. Before, only "Call now" with the switch could ring a real
+  phone, so a live server would never have called anyone at medicine time.
+- **29 Nov** The speech routes are limited for each caller, in sentence length and in
+  recording size, because they spend the Sarvam key and are open to anyone with the page.
 - **29 Nov** Falgun's session builds everything from now on. The teammate has stopped
   building, so the split into two tracks no longer limits which files a session may change.
 - **29 Nov** A whole prescription can be dictated in one go. The page splits it and takes
@@ -584,6 +619,11 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
   the keypad, or let Flow dictate the number too?
 - Which device runs Flow for the demo? There is no Linux app, and Falgun's laptop is Linux.
 - Will the organisers give teams Flow API keys for the finale?
+- Where is the live link hosted? Live mode needs an `https` address, and any host that
+  runs a Docker container gives one. On a public link the Sarvam key can be spent by
+  anyone, within the limits in section 6. Demo mode or live mode on that link?
+- Live mode has no sign-in. Who may record a plan, and how does a family prove a link is
+  theirs, before this is used with real patients?
 - The counter page's own final question ("... sab sahi hai?") still counts as a yes if a
   microphone hears it. The phone page waits a third of a second before it listens; the
   counter page does not.
@@ -625,7 +665,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 ```bash
 npm install          # once
 npm run dev          # server on :8080 and pages on :5173, both reloading
-npm test             # 231 tests
+npm test             # 237 tests
 npm run typecheck
 npm run build        # dist/server.mjs and dist/public
 npm start            # run the build on :8080
