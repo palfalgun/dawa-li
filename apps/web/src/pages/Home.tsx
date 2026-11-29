@@ -193,7 +193,7 @@ export function Home() {
   }
 
   return (
-    <Shell wide>
+    <Shell>
       {/* ---------- section 1: what it is ---------- */}
       <motion.section variants={opening} initial="hidden" animate="shown" className="pt-2 sm:pt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-center lg:gap-x-10 xl:grid-cols-[minmax(0,1fr)_26rem]">
         <div className="max-w-[46rem]">

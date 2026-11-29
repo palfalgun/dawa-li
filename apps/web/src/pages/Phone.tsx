@@ -681,7 +681,7 @@ function PatientPhone({ id }: { id: string }) {
             : `This demo's clock stands still at ${time}. Pick one of ${who}'s medicine times, and the phone rings.`;
 
   return (
-    <Shell wide>
+    <Shell>
       <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
         <div>
           <p className="text-[0.82rem] font-[680] tracking-[0.08em] text-teal uppercase">Every day, at home</p>

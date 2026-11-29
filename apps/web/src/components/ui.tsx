@@ -203,7 +203,11 @@ export function Brand() {
   );
 }
 
-export function Shell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+/**
+ * The frame every page stands in: the header, and the page under it. All pages have the one
+ * width, so the name and the menu stay where they are from page to page.
+ */
+export function Shell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const patient = usePatientLinks();
   const NAV: Array<{ to: string; label: string; match?: string }> = [
@@ -219,7 +223,7 @@ export function Shell({ children, wide = false }: { children: ReactNode; wide?: 
     <div className="min-h-dvh">
       {/* On a phone the header takes two rows, so it scrolls away with the page instead of staying on top. */}
       <header className="z-30 border-b border-line/70 bg-paper/90 backdrop-blur sm:sticky sm:top-0">
-        <div className={`mx-auto flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-6 ${wide ? "max-w-[76rem]" : "max-w-[64rem]"}`}>
+        <div className="mx-auto flex max-w-[76rem] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-6">
           <Brand />
           {/* The links come second for the keyboard and on a wide screen. On a phone they drop to a row of their own. */}
           <nav aria-label="Main" className="order-last flex w-full items-center gap-1 sm:order-none sm:ml-auto sm:w-auto">
@@ -247,7 +251,7 @@ export function Shell({ children, wide = false }: { children: ReactNode; wide?: 
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-        className={`mx-auto px-4 pt-6 pb-20 sm:px-6 sm:pt-9 ${wide ? "max-w-[76rem]" : "max-w-[64rem]"}`}
+        className="mx-auto max-w-[76rem] px-4 pt-6 pb-20 sm:px-6 sm:pt-9"
       >
         {children}
       </motion.main>
