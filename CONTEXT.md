@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 7:01 pm IST (a dictation tool can now speak the phone number too; the
-counter waits a moment before it listens).
+Last updated: 29 Nov 2026, 7:08 pm IST (a draft pitch deck and a video script wait for Falgun's
+review, outside the repo).
 
 ---
 
@@ -472,7 +472,12 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       `docker compose up --build`, the main screen and `/api/config` answer. Still to do
       once by hand on a laptop with Docker, opening the pages in Chrome.
 - [ ] **P5** README, the 3-minute video, the pitch deck.
-      README: a three-minute walkthrough and a keys table added 29 Nov. Video and deck open.
+      README: a three-minute walkthrough and a keys table added 29 Nov.
+      Deck: a 17-page draft (PDF, text first) is written and waits for Falgun's review. It
+      is kept outside the repo until then. Missing from it: how we used Wispr Flow while
+      building, and the team. The pilot plan and the payers in it are a proposal.
+      Video: a 3-minute script is written, and its whole run was checked as one take in
+      Chrome with tapped and typed answers. The recording itself is still to do.
 - [x] **P7 Live mode** (`DEMO_MODE=false`, section 6). Done 29 Nov: no sample patient or
       sample answers, demo routes refused, links that cannot be guessed, no list of
       patients, the real phone rung on schedule when the calling keys are set, limits on
