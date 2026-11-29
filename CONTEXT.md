@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 10:20 pm IST (the number step keeps the digits it has heard, and
-Sarvam speech holds up on a weak connection).
+Last updated: 29 Nov 2026, 10:50 pm IST (the Sarvam calling agent is created and checked by
+text chat; no real call has been placed yet).
 
 ---
 
@@ -433,29 +433,45 @@ either. `listenOnce` in `pages/Phone.tsx` does both checks and can be copied.
 | Text-to-speech `bulbul:v3`, `POST api.sarvam.ai/text-to-speech` | Speaking. Each sentence is cached on disk, so it is paid for once | `SARVAM_API_KEY` |
 | Voice Agents, instant outbound call | A real call to a real phone | `SARVAM_AGENT_API_KEY` and five ids |
 
-**How a real call works.** Our server sends Sarvam the exact opening sentence
-(`initial_bot_message`) and every reply the agent may need (`agent_variables`: `reply_yes`,
-`reply_later`, `reply_repeat`, `reply_unwell`, `reply_unclear`, `reply_give_up`). When the
-call ends we fetch the transcript and **our own rules** (`judge`) decide the outcome. The
-agent runs the call; it does not decide whether a dose counts.
+**How a real call works.** Our server sends Sarvam every sentence the agent may say, as
+`agent_variables`, already in the patient's language: `opening` (also sent as
+`initial_bot_message`), `reply_yes`, `reply_later`, `reply_repeat`, `reply_unwell`,
+`reply_unclear`, `reply_give_up` and `reply_who`. When the call ends we fetch the transcript
+and **our own rules** (`judge`) decide the outcome. The agent runs the call; it does not
+decide whether a dose counts.
 
-**Setting up the agent** (Sarvam Voice Agents dashboard):
+**The agent** ("Dawa Li medicine reminder", created 29 Nov through Sarvam's connector, see
+below; version 1 is committed). Its ids are in Falgun's `.env` and nowhere in this repo.
 
-1. Create a single-state agent. Language Hindi. A calm voice, slightly slow.
-2. Add six input variables: `reply_yes`, `reply_later`, `reply_repeat`, `reply_unwell`,
-   `reply_unclear`, `reply_give_up`.
-3. Instruction: "You are a medicine reminder call for an elderly patient. You have just
-   read the reminder and asked if they took their medicine. Never give medical advice.
-   Say only the sentences in the variables, word for word. If they feel unwell, took a
-   tablet twice or took a wrong tablet, say reply_unwell and end the call. If they ask
-   what or which, say reply_repeat and listen again, at most twice. If they say no, not
-   yet or later, say reply_later and end the call. If they clearly say yes, say reply_yes
-   and end the call. For anything else or silence, say reply_unclear once, then
-   reply_give_up, and end the call. Silence is never a yes."
-4. Commit a version. Copy the agent id (the agent's menu, "Copy agent ID").
-5. Phone number: Deploy, Phone Numbers. Either rent one from Sarvam (needs KYC; about ₹59
-   for 30 days) or connect your own telephony. Note the connection id and the number.
-6. Org id and workspace id are in the dashboard address. The API key is under Settings.
+- One state. Its instructions sort the answer into cases, checked in our order: unwell or
+  a mistake with the tablets (`reply_unwell`, wins over a yes); what or which
+  (`reply_repeat`, at most twice); who is calling, person or machine (`reply_who`, once);
+  no, not yet, later (`reply_later`); a clear yes (`reply_yes`); wrong number or the
+  patient is not there (`reply_give_up`); anything else (`reply_unclear` once, then
+  `reply_give_up`). It says one fixed sentence in a turn and adds nothing.
+- Its first line is `{{opening}}`. The variables have defaults from the Hindi pack that
+  name no tablet ("नमस्ते। दवा ली?"), so a call that ever arrived without our sentences
+  could not tell anyone a made-up dose.
+- **Nothing it can say is outside our packs.** On silence it repeats its own last sentence
+  after 8 seconds (Sarvam's `assistant_static` nudge), then ends the call; Sarvam's usual
+  nudges are written in English and machine-translated, so they are not used. Voicemail
+  detection is off, because its message would be a sentence of Sarvam's. Language
+  detection is off, so the agent never moves to another language and translates.
+- Hindi and English, started in the patient's language (`initial_language_name`). A slow,
+  warm Hindi voice at Sarvam's slowest pace (0.9). A call ends after 120 seconds at most.
+- No "call goal" is set in Sarvam: whether a dose counts is decided by `judge`, and a
+  second verdict in Sarvam's dashboard would only confuse.
+- Checked on 29 Nov by text chat with the draft, twelve chats: every reply was one of the
+  fixed sentences, word for word, and the right one, among them "haan le li, par chakkar
+  aa raha hai" (unwell), "haan... nahi nahi, abhi nahi li" (later), a question about
+  taking two tablets (the reminder again, no advice), and a request for its instructions
+  (`reply_unclear`). **Not checked: a real call.**
+
+**To make such an agent again** (another account): one state; the eight input variables;
+the instructions above; first line `{{opening}}`; commit a version; a phone number (rent one
+from Sarvam, which needs KYC and costs about ₹59 for 30 days, or connect your own
+telephony); then the agent id, version, org id, workspace id, connection id, number and
+the agent API key go in `.env`.
 
 **Cost** (Sarvam's pricing page, Nov 2026): ₹3.50 per started minute of call, plus ₹0.20
 per 30 seconds on a Sarvam number. A reminder under a minute is about ₹3.90.
@@ -465,8 +481,9 @@ per 30 seconds on a Sarvam number. A reminder under a minute is about ₹3.90.
 `claude mcp add --transport http sarvam-voice-agents https://mcp.sarvam.ai/voice-agents`,
 then `/mcp`, `sarvam-voice-agents`, **Authenticate**. A session can then create the agent,
 set its prompt and variables, and commit a version, in the workspace of the account that
-signed in. The sign-in lasts a day. Our server still needs the agent API key from the
-dashboard to place calls.
+signed in. The sign-in lasts a day, and a session started before the connector was added
+has to be restarted (`claude --continue`) to see it. Our server still needs the agent API
+key from the dashboard to place calls.
 
 **The whole counter by voice, 29 Nov evening.** Run in Chrome through Sarvam, with Sarvam's
 own voice played into the page as the microphone: a number in one go, in two halves and in
@@ -515,8 +532,11 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       Ready and waiting for the agent keys: the server refuses a real call to the sample
       patient, the phone page has a "Ring the real phone" switch, and tests cover a real
       call with Sarvam stubbed.
-      29 Nov evening: the agent can be created from Claude Code through Sarvam's connector
-      (section 7). The connector is added to Falgun's Claude Code; it waits for Falgun to sign in.
+      29 Nov night: the agent is created through Sarvam's connector, version 1 is
+      committed, and it was checked by text chat (section 7). The calling settings are in
+      Falgun's `.env`, and the server starts with "phone calls: Sarvam Voice Agents".
+      **Still to do: one real call.** Record a plan at the counter with your own number,
+      open that patient's phone page, switch on "Ring the real phone", press Call now.
 - [ ] **P4 Docker check:** fresh clone, no `.env`, `docker compose up --build`, on a laptop.
       Docker is not installed on Falgun's laptop. Checked the same steps without it: a
       clean copy, `npm ci`, `npm run build`, then only `dist` started with no `.env`. The
@@ -607,6 +627,13 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **29 Nov** The calling agent gets two more sentences from us: `opening`, so its own first
+  line is ours even without the override, and `reply_who` ("Main dawa yaad dilane wala
+  computer sahayak hoon..."), so "who is this, a person or a machine?" gets a true answer
+  from the pack. Safety rule 6: it never pretends to be a person.
+- **29 Nov** On a real call nothing is said that is not in our packs: no translated silence
+  nudges, no voicemail message, no language switching (section 7). Sarvam's guide asks for
+  all three; our safety rule 3 comes first.
 - **29 Nov** First a website that works by voice from start to finish, for the video. Wispr
   Flow comes after that. With the Sarvam key set, Sarvam hears the counter.
 - **29 Nov** The number step keeps the digits it has heard. A number said in parts is added
@@ -754,6 +781,11 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - The page says part of a number back ("9 8 7 6 5. Aage boliye."). If a microphone hears
   that, the page takes the same digits as a repeat and does not add them twice. Is that
   enough in a real room?
+- No real call has been placed yet. Does the agent say our sentences word for word in
+  speech, as it does in text chat? Does it hear a soft "haan" on a keypad phone? Is 8
+  seconds of silence the right wait before it repeats itself?
+- The agent uses a Sarvam workspace and a calling number that are not the project's own.
+  Before anyone but the team is called, it needs a workspace and a number of its own.
 - How long does Sarvam's KYC for a rented number take?
 - A medicine that is not daily is left out with "not understood" and a note on screen.
   Should it get a spoken sentence of its own in the packs? It needs Hindi wording both
