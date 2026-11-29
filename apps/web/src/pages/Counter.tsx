@@ -843,14 +843,22 @@ function StartScreen({ onStart, needsPin, onUnlock }: { onStart: () => void; nee
   }
   return (
     <Shell>
-      <section className="max-w-[42rem]">
-        <p className="text-[0.86rem] font-[680] tracking-[0.08em] text-teal uppercase">Once a month · at the pharmacy</p>
-        <h1 className="mt-3 text-[clamp(2rem,1.4rem+2.8vw,3.2rem)] leading-[1.05] font-[780] tracking-[-0.03em]">Record the plan by voice</h1>
-        <p className="mt-4 text-[clamp(1.05rem,1rem+0.3vw,1.2rem)] leading-relaxed text-muted">
-          Hold this phone at the pharmacy. The medicine giver explains each medicine aloud, as they already do. The page reads everything back, and saves only after "sahi hai".
-        </p>
+      {/*
+        On a phone it is one column, read from the top. On a wide screen the three steps stand beside the
+        words, so the page uses its width and Start is in view without scrolling. Only there is it a grid:
+        in a grid's column the PIN box would not shrink to a narrow screen.
+      */}
+      <section className="max-w-[42rem] lg:grid lg:max-w-none lg:grid-cols-[minmax(0,1fr)_26rem] lg:grid-rows-[auto_auto_1fr] lg:gap-x-12 xl:grid-cols-[minmax(0,1fr)_30rem]">
+        <p className="text-[0.86rem] font-[680] tracking-[0.08em] text-teal uppercase lg:col-span-2">Once a month · at the pharmacy</p>
+        <div>
+          <h1 className="mt-3 text-[clamp(2rem,1.4rem+2.8vw,3.2rem)] leading-[1.05] font-[780] tracking-[-0.03em]">Record the plan by voice</h1>
+          <p className="mt-4 text-[clamp(1.05rem,1rem+0.3vw,1.2rem)] leading-relaxed text-muted">
+            Hold this phone at the pharmacy. The medicine giver explains each medicine aloud, as they already do. The page reads everything back, and saves only after "sahi hai".
+          </p>
+        </div>
 
-        <ol className="mt-7 grid gap-2.5">
+        {/* Beside the heading it starts where the heading starts: the same space above. */}
+        <ol className="mt-7 grid content-start gap-2.5 lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:mt-3 lg:self-start">
           {[
             ["The patient", "Their mobile number, their language, and how they tell medicines apart."],
             ["Each medicine", "The medicine giver says when and how much. You mark the strip. It is read back."],
@@ -865,54 +873,56 @@ function StartScreen({ onStart, needsPin, onUnlock }: { onStart: () => void; nee
           ))}
         </ol>
 
-        {/* The language decides what the page says and what it can understand, so it is asked here too, before Start. */}
-        <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="text-[0.98rem] font-[620]">This page speaks and listens in</span>
-          <LanguageSwitch />
-        </div>
-        <p className="mt-1.5 text-[0.88rem] leading-relaxed text-muted">
-          The medicine giver should speak this language. It is the language of the whole app: the same switch is at the top right. The patient's own language, for the calls, is asked later.
-        </p>
+        <div>
+          {/* The language decides what the page says and what it can understand, so it is asked here too, before Start. */}
+          <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="text-[0.98rem] font-[620]">This page speaks and listens in</span>
+            <LanguageSwitch />
+          </div>
+          <p className="mt-1.5 text-[0.88rem] leading-relaxed text-muted">
+            The medicine giver should speak this language. It is the language of the whole app: the same switch is at the top right. The patient's own language, for the calls, is asked later.
+          </p>
 
-        {needsPin ? (
-          <form onSubmit={tryPin} className="mt-7 max-w-[26rem] rounded-card border border-line bg-white px-5 py-4">
-            <label htmlFor="counter-pin" className="block text-[1rem] font-[680]">
-              Pharmacy PIN
-            </label>
-            <p className="mt-1 text-[0.9rem] leading-relaxed text-muted">This pharmacy page is in real use: a saved plan makes the patient's phone ring every day. The PIN is with the pharmacy's staff.</p>
-            <div className="mt-3 flex gap-2">
-              <input
-                id="counter-pin"
-                type="password"
-                inputMode="numeric"
-                autoComplete="off"
-                value={pin}
-                onChange={(e) => {
-                  setPin(e.target.value);
-                  setWrong(null);
-                }}
-                className="min-h-12 min-w-0 flex-1 rounded-full border border-ink/20 bg-white px-5 text-[1.05rem] tracking-[0.2em]"
-              />
-              <Button type="submit" look="dark" disabled={!pin.trim() || checking} className="shrink-0 px-5">
-                Unlock
-              </Button>
-            </div>
-            {wrong ? (
-              <p role="alert" className="mt-2 text-[0.92rem] font-[620] text-danger">
-                {wrong}
-              </p>
-            ) : null}
-          </form>
-        ) : (
-          <Button onClick={onStart} className="mt-7 min-h-16 px-9 text-[1.15rem]">
-            <Icon name="mic" size={23} /> Start
-          </Button>
-        )}
-        <p className="mt-3 text-[0.88rem] text-muted">
-          {canListen
-            ? "Your browser will ask to use the microphone. Every question can also be answered by tapping or typing."
-            : "This browser cannot listen. Use Chrome for voice, or answer every question by tapping or typing."}
-        </p>
+          {needsPin ? (
+            <form onSubmit={tryPin} className="mt-7 max-w-[26rem] rounded-card border border-line bg-white px-5 py-4">
+              <label htmlFor="counter-pin" className="block text-[1rem] font-[680]">
+                Pharmacy PIN
+              </label>
+              <p className="mt-1 text-[0.9rem] leading-relaxed text-muted">This pharmacy page is in real use: a saved plan makes the patient's phone ring every day. The PIN is with the pharmacy's staff.</p>
+              <div className="mt-3 flex gap-2">
+                <input
+                  id="counter-pin"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={pin}
+                  onChange={(e) => {
+                    setPin(e.target.value);
+                    setWrong(null);
+                  }}
+                  className="min-h-12 min-w-0 flex-1 rounded-full border border-ink/20 bg-white px-5 text-[1.05rem] tracking-[0.2em]"
+                />
+                <Button type="submit" look="dark" disabled={!pin.trim() || checking} className="shrink-0 px-5">
+                  Unlock
+                </Button>
+              </div>
+              {wrong ? (
+                <p role="alert" className="mt-2 text-[0.92rem] font-[620] text-danger">
+                  {wrong}
+                </p>
+              ) : null}
+            </form>
+          ) : (
+            <Button onClick={onStart} className="mt-7 min-h-16 px-9 text-[1.15rem]">
+              <Icon name="mic" size={23} /> Start
+            </Button>
+          )}
+          <p className="mt-3 text-[0.88rem] text-muted">
+            {canListen
+              ? "Your browser will ask to use the microphone. Every question can also be answered by tapping or typing."
+              : "This browser cannot listen. Use Chrome for voice, or answer every question by tapping or typing."}
+          </p>
+        </div>
       </section>
     </Shell>
   );
