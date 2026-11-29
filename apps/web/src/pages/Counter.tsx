@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   COLOURS,
@@ -93,19 +93,32 @@ const BROKEN_MIC_MS = 1000;
  */
 const LANDING_MS = 1400;
 /**
+ * Someone who has chosen to dictate also says one word, or a number: "haan", "9876543210".
+ * It lands whole, where typing puts in one letter. This many characters at once is not a key.
+ */
+const LANDS_WHOLE = 2;
+/**
  * A loudspeaker is still sounding for a moment after the last word. The page's questions
  * end in words it counts as an answer ("... sab sahi hai?"), so it must never hear itself.
  */
 const SETTLE_MS = 350;
 
-/** How many words one change to the box put in. Typing puts in part of one. */
-function wordsAdded(before: string, after: string): number {
+/**
+ * Whether this page can have a microphone of its own. A browser gives a page its microphone
+ * only on an https address, or on the computer itself: a phone that opens a laptop's address
+ * on the same Wi-Fi gets none, whatever the person allows.
+ */
+const ownMicPossible = () => engines().listen !== "none" && window.isSecureContext;
+
+/** What one change to the box put in. Typing puts in one letter. */
+function putIn(before: string, after: string): string {
   let start = 0;
   while (start < before.length && start < after.length && before[start] === after[start]) start++;
   let end = 0;
   while (end < before.length - start && end < after.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
-  return after.slice(start, after.length - end).trim().split(/\s+/).filter(Boolean).length;
+  return after.slice(start, after.length - end).trim();
 }
+const wordsIn = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
 const phaseOf = (step: CounterStep) =>
   step === "final" || step === "confirmed" || step === "saved" ? 2 : step === "medicine" || step === "time" || step === "mark" || step === "readBack" || step === "more" ? 1 : 0;
@@ -196,6 +209,15 @@ export function Counter() {
   const [typed, setTyped] = useState("");
   /** True while dictated words sit in the box, about to be sent. */
   const [landing, setLanding] = useState(false);
+  /**
+   * True when the person speaks through a dictation tool (Wispr Flow, a voice keyboard) and
+   * not to the page's own microphone. The text box is then the page's ear: such a tool shows
+   * itself only where a text box has the cursor, so the page keeps the cursor there.
+   */
+  const [dictating, setDictating] = useState(false);
+  const [boxFocused, setBoxFocused] = useState(false);
+  /** Counts up each time the page wants the cursor in the text box once it is drawn. */
+  const [cursorAsked, setCursorAsked] = useState(0);
   const [saving, setSaving] = useState<Saving>({ status: "idle" });
   const { config } = useConfig();
   const dialog = useDialog();
@@ -207,7 +229,13 @@ export function Counter() {
   // Whatever the page is doing now: speaking a turn, or listening. Aborting it stops it.
   const activity = useRef<AbortController | null>(null);
   const noMicRef = useRef(false);
-  const typedBox = useRef<HTMLTextAreaElement>(null);
+  const dictatingRef = useRef(false);
+  const typedBox = useRef<HTMLTextAreaElement | null>(null);
+  // A box that is taken off the screen reports no blur, so the page notes it here.
+  const boxRef = useCallback((box: HTMLTextAreaElement | null) => {
+    typedBox.current = box;
+    if (!box) setBoxFocused(false);
+  }, []);
   // The bar in the microphone button. It is moved directly, many times a second.
   const meter = useRef<HTMLSpanElement>(null);
   const landTimer = useRef<number | null>(null);
@@ -226,6 +254,10 @@ export function Counter() {
   const flagNoMic = (broken: boolean) => {
     noMicRef.current = broken;
     setNoMic(broken);
+  };
+  const flagDictating = (on: boolean) => {
+    dictatingRef.current = on;
+    setDictating(on);
   };
 
   /** Listens once. A microphone that is missing or blocked is not an answer: the page waits. */
@@ -268,6 +300,8 @@ export function Counter() {
   /** One turn: say the question, then listen once. Never listen while speaking. */
   async function takeTurn(state: CounterState, signal: AbortSignal) {
     const lines = counterLines(state);
+    // A question that is answered by a tap: the keyboard a dictation tool needs would cover the answers.
+    if (dictatingRef.current && !state.listen) typedBox.current?.blur();
     if (lines.length) setMic("speaking");
     for (const line of lines) {
       await speak(renderCounterLine(line, pack), pack.code, pack.bcp47, signal);
@@ -275,6 +309,13 @@ export function Counter() {
     }
     // Only now has the whole plan been read aloud, and only now can it be confirmed.
     if (state.step === "final") apply(counterReadOut);
+    // Speaking through a dictation tool: where the page would listen, it puts the cursor in the
+    // text box, and the tool shows itself there again.
+    if (dictatingRef.current) {
+      setMic("idle");
+      if (state.listen) setCursorAsked((n) => n + 1);
+      return;
+    }
     // Someone with the text box open is typing their answer: listening too would send two.
     const typingNow = typedBox.current !== null && document.activeElement === typedBox.current;
     if (!state.listen || noMicRef.current || typingNow) return setMic("idle");
@@ -300,6 +341,21 @@ export function Counter() {
     };
     // a new turn, or the same turn in the other language
   }, [turn, lang]);
+
+  // The box is switched off while the whole plan is read back, and while it is saved. A box
+  // switched off with the cursor in it can go on counting as the focused one, and reports no
+  // blur, so it gives the cursor up here.
+  const boxOff = conv !== null && ((conv.step === "final" && !conv.readOut) || saving.status === "saving");
+  useEffect(() => {
+    if (!boxOff) return;
+    typedBox.current?.blur();
+    setBoxFocused(false);
+  }, [boxOff]);
+
+  // After the read-back the box is drawn as usable again, and only then can the cursor go in.
+  useEffect(() => {
+    if (cursorAsked) typedBox.current?.focus();
+  }, [cursorAsked]);
 
   // On a phone the next question can be off the top of the screen after a tap lower down.
   useEffect(() => {
@@ -377,6 +433,7 @@ export function Counter() {
     setSaving({ status: "idle" });
     flagNoMic(false);
     setUnheard(false);
+    setBoxFocused(false);
     put(counterStart());
   }
 
@@ -411,17 +468,49 @@ export function Counter() {
   const tap = (answer: CounterAnswer, text: string) => submit(answer, { text, how: "Tapped" });
   const tapSaid = (text: string) => submit({ said: text }, { text, how: "Tapped" });
 
-  function onMic() {
+  /** The question on screen, when the person may answer it now. The read-back of the whole plan cannot be cut short. */
+  function openQuestion(): CounterState | null {
     const current = convRef.current;
-    if (!current || !current.say.length) return;
+    if (!current || !current.say.length || (current.step === "final" && !current.readOut)) return null;
+    activity.current?.abort();
+    stopSpeaking();
+    return current;
+  }
+
+  function onMic() {
     if (mic === "listening") {
       activity.current?.abort();
       return setMic("idle");
     }
-    // The read-back of the whole plan cannot be cut short.
-    if (mic === "speaking" && current.step === "final" && !current.readOut) return;
-    activity.current?.abort();
-    stopSpeaking();
+    // Where the page can have no microphone of its own, the person speaks through a dictation tool.
+    if (dictatingRef.current || !ownMicPossible()) return dictate();
+    const current = openQuestion();
+    if (!current) return;
+    const control = new AbortController();
+    activity.current = control;
+    void hear(current, control.signal);
+  }
+
+  /**
+   * Speaking through a dictation tool. A page cannot start Wispr Flow or a voice keyboard:
+   * the tool shows itself where a text box has the cursor. So the page puts the cursor there,
+   * in the same tap, and from then on sends whatever lands in the box.
+   */
+  function dictate() {
+    if (!openQuestion()) return;
+    flagDictating(true);
+    setMic("idle");
+    setUnheard(false);
+    typedBox.current?.focus();
+  }
+
+  /** Back to the page's own microphone, or one more try at it. */
+  function ownMic() {
+    const current = openQuestion();
+    if (!current) return;
+    flagDictating(false);
+    flagNoMic(false);
+    typedBox.current?.blur();
     const control = new AbortController();
     activity.current = control;
     void hear(current, control.signal);
@@ -429,16 +518,18 @@ export function Counter() {
 
   function onTyped(event: FormEvent) {
     event.preventDefault();
-    stopLanding();
     const text = typed.trim();
-    if (text) submit({ said: text }, { text, how: "Typed" });
+    // Words that landed and were sent by hand before the page sent them are still dictated words.
+    if (text) submit({ said: text }, { text, how: landing ? "Dictated" : "Typed" });
+    stopLanding();
   }
 
   /** Typing changes the box a letter at a time. Dictated or pasted words land together, and are sent after a pause. */
   function onBoxChange(event: ChangeEvent<HTMLTextAreaElement>) {
     const value = event.target.value;
     const pasted = (event.nativeEvent as InputEvent).inputType === "insertFromPaste";
-    const landed = value.trim() !== "" && (pasted || wordsAdded(typed, value) >= 2);
+    const added = putIn(typed, value);
+    const landed = value.trim() !== "" && (pasted || wordsIn(added) >= 2 || (dictating && [...added].length >= LANDS_WHOLE));
     setTyped(value);
     stopLanding();
     if (!landed) return;
@@ -541,8 +632,8 @@ export function Counter() {
                   <MicButton
                     state={mic}
                     onClick={onMic}
-                    disabled={busy || engines().listen === "none" || (reading && mic === "speaking")}
-                    label={mic === "speaking" ? (reading ? w.readingBack : w.speakingTap) : mic === "busy" ? w.readingYou : undefined}
+                    disabled={busy || (reading && mic === "speaking")}
+                    label={mic === "speaking" ? (reading ? w.readingBack : w.speakingTap) : mic === "busy" ? w.readingYou : dictating && boxFocused && canAnswer ? w.sayIntoBox : undefined}
                     meter={engines().listen === "sarvam" ? meter : undefined}
                   />
                 ) : null}
@@ -551,9 +642,15 @@ export function Counter() {
                     <Icon name="refresh" size={16} /> {w.hearAgain}
                   </button>
                 ) : null}
-                {noMic && conv.step !== "saved" ? (
+                {/* Where the page has a microphone of its own, speaking through a dictation tool is the other way. */}
+                {!dictating && !busy && !reading && conv.step !== "saved" && ownMicPossible() ? (
+                  <button type="button" onClick={dictate} className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[0.9rem] font-[620] text-muted hover:bg-ink/6 hover:text-ink">
+                    <Icon name="mic" size={16} /> {w.speakFlow}
+                  </button>
+                ) : null}
+                {dictating || conv.step === "saved" ? null : noMic ? (
                   <p role="status" className="flex basis-full items-center gap-2 text-[0.92rem] font-[600] text-amber">
-                    <Icon name="alert" size={17} className="shrink-0" /> {w.noMic}
+                    <Icon name="alert" size={17} className="shrink-0" /> {ownMicPossible() ? w.noMic : w.noOwnMic(t.mic.idle)}
                   </p>
                 ) : unheard && mic === "idle" && canAnswer ? (
                   <p role="status" className="flex basis-full items-center gap-2 text-[0.92rem] font-[600] text-amber">
@@ -724,6 +821,20 @@ export function Counter() {
                 ) : null}
               </div>
 
+              {dictating && (canAnswer || reading) ? (
+                <p role="status" className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-2xl bg-teal-soft px-4 py-3 text-[0.92rem] leading-relaxed text-teal-deep">
+                  <span className="min-w-0 flex-1 basis-64">
+                    <span className="font-[680]">{w.flowLead}</span>
+                    {w.flowOr} {!boxFocused ? w.flowCursor(t.mic.idle) : window.matchMedia("(pointer: coarse)").matches ? w.flowTouch : w.flowKey}
+                  </span>
+                  {ownMicPossible() ? (
+                    <button type="button" onClick={ownMic} className="shrink-0 font-[620] text-ink underline decoration-ink/25 underline-offset-4">
+                      {w.ownMic}
+                    </button>
+                  ) : null}
+                </p>
+              ) : null}
+
               {canAnswer || reading ? (
                 <form onSubmit={onTyped} className="flex min-w-0 items-end gap-2">
                   <label className="sr-only" htmlFor="typed-answer">
@@ -732,7 +843,7 @@ export function Counter() {
                   {/* A plain text box of several lines: a dictation tool types into it, and a whole prescription fits. */}
                   <textarea
                     id="typed-answer"
-                    ref={typedBox}
+                    ref={boxRef}
                     value={typed}
                     rows={Math.min(6, Math.max(conv.step === "medicine" ? 2 : 1, typed.split("\n").length, Math.ceil(typed.length / 30)))}
                     onChange={onBoxChange}
@@ -743,12 +854,14 @@ export function Counter() {
                       e.currentTarget.form?.requestSubmit();
                     }}
                     onFocus={() => {
+                      setBoxFocused(true);
                       // typing and listening at once would send two answers
                       if (mic === "listening") onMic();
                     }}
+                    onBlur={() => setBoxFocused(false)}
                     // No number keypad for the phone number: a dictation tool hides in number boxes, and the number is meant to be said.
                     autoComplete="off"
-                    placeholder={conv.step === "phone" ? w.typeNumber : conv.step === "medicine" ? w.typeMedicine : w.typeAnswer}
+                    placeholder={dictating ? w.wordsLand : conv.step === "phone" ? w.typeNumber : conv.step === "medicine" ? w.typeMedicine : w.typeAnswer}
                     className="native min-h-12 min-w-0 flex-1 resize-none rounded-3xl border border-ink/20 bg-white px-5 py-3 text-[1rem] leading-snug placeholder:text-muted/70"
                   />
                   <Button type="submit" look="dark" disabled={!typed.trim()} className="shrink-0 px-4">
@@ -819,7 +932,7 @@ export function Counter() {
 /* ---------- pieces ---------- */
 
 function StartScreen({ onStart, needsPin, onUnlock }: { onStart: () => void; needsPin: boolean; onUnlock: (pin: string) => Promise<string | null> }) {
-  const canListen = engines().listen !== "none";
+  const canListen = ownMicPossible();
   const { lang, nameOf, t } = useLanguage();
   const w = t.counter;
   const [pin, setPin] = useState("");
@@ -904,7 +1017,7 @@ function StartScreen({ onStart, needsPin, onUnlock }: { onStart: () => void; nee
               <Icon name="mic" size={23} /> {w.start}
             </Button>
           )}
-          <p className="mt-3 text-[0.88rem] text-muted">{canListen ? w.canListen : w.cannotListen}</p>
+          <p className="mt-3 text-[0.88rem] text-muted">{canListen ? w.canListen : w.cannotListen(t.mic.idle)}</p>
         </div>
       </section>
     </Shell>
