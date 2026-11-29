@@ -64,6 +64,8 @@ export interface Pack {
     askFirstMedicine: string;
     askNextMedicine: string;
     askTime: string;
+    /** Says which medicine comes now, when several were dictated in one go. */
+    thisMedicine(doses: Record<Slot, number>, food: Food): string;
     /** Tells the family how to mark this strip. */
     mark(cue: Cue, slots: Slot[]): string;
     askColour: string;

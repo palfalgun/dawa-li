@@ -108,6 +108,10 @@ export const en: Pack = {
     askFirstMedicine: "Now let the medicine giver speak. When and how much is the first medicine?",
     askNextMedicine: "When and how much is the next medicine?",
     askTime: "Morning, afternoon or night? When should it be taken?",
+    thisMedicine(doses, f) {
+      const slots = (Object.keys(doses) as Slot[]).filter((s) => doses[s] > 0);
+      return `This medicine: ${slots.map((s) => `${tablets(doses[s])} ${SLOT_AT[s]}`).join(", ")}${food(f) ? `, ${food(f)}` : ""}.`;
+    },
     mark(c, slots) {
       const n = Number(c.value) || 1;
       if (c.kind === "lines") return `Draw ${plural(n, "line")} on this strip. Say "done" when you have.`;

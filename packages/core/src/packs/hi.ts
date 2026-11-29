@@ -115,6 +115,10 @@ export const hi: Pack = {
     askFirstMedicine: "अब दवा देने वाले को बोलने दीजिए। पहली दवा कब और कितनी लेनी है?",
     askNextMedicine: "अगली दवा कब और कितनी लेनी है?",
     askTime: "सुबह, दोपहर या रात? कब लेनी है?",
+    thisMedicine(doses, f) {
+      const slots = (Object.keys(doses) as Slot[]).filter((s) => doses[s] > 0);
+      return `यह दवा: ${slots.map((s) => `${SLOT_AT[s]} ${tablets(doses[s])}`).join(", ")}${food(f) ? `, ${food(f)}` : ""}।`;
+    },
     mark(c, slots) {
       const n = Number(c.value) || 1;
       if (c.kind === "lines") return `इस पत्ते पर ${count(n)} लकीर खींचिए। हो जाए तो "हो गया" बोलिए।`;
