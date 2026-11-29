@@ -5,9 +5,9 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 10:50 pm IST (`counter` now holds `main` as well: the number step
-keeps the digits it has heard and Sarvam speech holds up on a weak connection, with one
-language on screen at a time and the page's questions asked in a modal).
+Last updated: 29 Nov 2026, 10:30 pm IST (on the `counter` branch, which now holds `main` up
+to `21d6554` as well: one language on screen at a time, the page's questions asked in a
+modal, and the on-screen phone drawn in a hand).
 
 ---
 
@@ -60,10 +60,11 @@ and the build rules.
 **From the evening of 29 Nov, Falgun's session builds both tracks.** The teammate has stopped
 building. The table still shows which files belong together and which are shared.
 
-**Late on 29 Nov the teammate's session made two changes on the `counter` branch**, after
-running the app: one language switch for the whole app (section 5.9) and a modal in place
-of the browser's pop-ups (section 9). They touch `ui.tsx`, `main.tsx` and all four pages,
-so merge `counter` into `main` before changing those files again.
+**Late on 29 Nov the teammate's session made three changes on the `counter` branch**, after
+running the app: one language switch for the whole app (section 5.9), a modal in place of
+the browser's pop-ups, and the on-screen phone drawn in a hand (section 9). They touch
+`ui.tsx`, `main.tsx` and all four pages, so merge `counter` into `main` before changing
+those files again. `counter` already holds `main` up to `21d6554`.
 
 | Track | Owner | Owns these files |
 | --- | --- | --- |
@@ -643,6 +644,10 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       `Counter.tsx`). Done 29 Nov, on the `counter` branch: "Reset the demo?", "Start
       again?" and the counter PIN at save no longer use the browser's own pop-up. Checked
       in Chrome at both sizes, in demo mode and in live mode with a PIN: 68 checks.
+- [x] **C13 The phone, drawn in a hand** (`Handset` in `Phone.tsx`). Done 29 Nov, on the
+      `counter` branch: a small keypad phone with silver keys, held in a hand. The screen
+      still tells a screen reader the time and the call's state, and the green and red keys
+      are still the only ones that work. Checked in Chrome at both sizes.
 
 ### Later
 
@@ -652,6 +657,9 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **29 Nov** The on-screen phone is drawn as the kind of phone the patient owns: a small
+  keypad phone held in a hand, with no maker's name on it. The teammate asked for it. The
+  drawing is ours; it copies no real model.
 - **29 Nov** The app shows one language at a time, chosen with one switch at the top right
   of every page, and opens in English (section 5.9). Before, every sentence was shown in
   Hindi with English under it, and only the counter had a switch. The teammate asked for
