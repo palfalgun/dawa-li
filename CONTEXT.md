@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 4:44 pm IST (how Wispr Flow fits, section 5.8; the counter's word
-lists and its "sahi hai" rule hardened for dictated text).
+Last updated: 29 Nov 2026, 5:07 pm IST (the counter takes a whole prescription dictated in
+one go; Falgun's session now builds both tracks).
 
 ---
 
@@ -56,10 +56,13 @@ and the build rules.
 
 ## 3. Who does what
 
+**From the evening of 29 Nov, Falgun's session builds both tracks.** The teammate has stopped
+building. The table still shows which files belong together and which are shared.
+
 | Track | Owner | Owns these files |
 | --- | --- | --- |
 | **Calls** | Falgun | `apps/web/src/pages/Phone.tsx`, `apps/server/**`, `packages/core/src/callFlow.ts`, `classify.ts`, `schedule.ts` |
-| **Counter and family** | Falgun's teammate | `apps/web/src/pages/Counter.tsx`, `Family.tsx`, `packages/core/src/parse.ts`, `cues.ts`, `counterFlow.ts` |
+| **Counter and family** | Falgun since 29 Nov (the teammate built C1 to C5) | `apps/web/src/pages/Counter.tsx`, `Family.tsx`, `packages/core/src/parse.ts`, `cues.ts`, `counterFlow.ts` |
 | **Shared** | both, in small separate commits | `packages/core/src/types.ts`, `api.ts`, `index.ts`, `packs/*`, `apps/web/src/components/ui.tsx`, `apps/web/src/voice/speech.ts`, `apps/web/src/api.ts`, this file |
 
 The task list for each track is in section 8.
@@ -112,6 +115,14 @@ The task list for each track is in section 8.
      must never become "every morning".
    - The family marks the strip, or describes it, depending on the pehchaan.
    - The page reads that medicine back. "Sahi hai" keeps it, "galat" records it again.
+   - The medicine giver can also say all the medicines in one go, for example into the
+     page's text box with a dictation tool (section 5.8). The page splits the words into
+     medicines (`splitMedicines`), says which one it is on ("Yeh dawa: subah ek goli ..."),
+     and takes them one by one. Each is still marked, read back and confirmed on its own.
+     Saying "agli dawa" between two medicines makes the split certain.
+   - The page asks again, and never guesses, when the words take something back ("subah
+     ek goli, nahi nahi, do goli"), run two medicines together without a break, or give
+     numbers it cannot match to the times of day.
 5. The whole plan is read back. The medicine giver says "sahi hai". Only then is it saved.
    It cannot be confirmed until the page has read all of it aloud.
    If the counter is too busy, the family can check it against the prescription instead,
@@ -234,7 +245,12 @@ this repo):
 2. At the counter the Flow app is one more way to speak. The person puts the cursor in the
    page's text box and dictates; the page turns the words into doses, reads them back and
    waits for "sahi hai", exactly as with its own microphone. Nothing depends on Flow: the
-   browser's listening, Sarvam and tapping all stay.
+   browser's listening, Sarvam and tapping all stay. The box is a plain text box of several
+   lines. Words that land in it several at once (dictated or pasted) are sent by the page
+   itself after about a second and a half, because nothing presses Send for a dictation
+   tool; typing still waits for Send. While the cursor is in the box the page's own
+   microphone stays off. The phone-number step keeps its number keypad, so Flow's bubble
+   is expected to hide there.
 3. Flow is used only where a person hears a read-back (safety rule 3). It is never used for
    the patient's answer on a call.
 4. The deck lists Flow as a third-party service with its risks: the app must be on the
@@ -243,8 +259,11 @@ this repo):
 
 **How ready the counter is for Flow's text.** We ran the parser on 1,016 sentences written
 the way Flow is documented to write them (simulated; not Flow's real output). It read 628
-correctly before 29 Nov, 698 after the word-list fixes of 29 Nov, and 819 with the parser
-patch that waits for the Counter track (section 8, C7).
+correctly before 29 Nov and 819 after that day's fixes. Of the sentences in the page's own
+language that the parser alone still gets wrong, 10 are whole prescriptions that the page
+now splits into medicines and 19 are asked again; none is read back wrongly. No sentence
+that was read correctly is asked again. The page was checked in Chrome with text put into
+the box the way a dictation tool puts it in. **It has not been tried with Flow itself.**
 
 ## 6. How it is built
 
@@ -257,13 +276,13 @@ packages/core/      the brain: plain functions, no network, no browser. Shared b
   src/packs/hi.ts     Hindi: every sentence said and every word listened for
   src/packs/en.ts     English: same, and the English line shown under Hindi on screen
   src/text.ts         folds Hindi spelling variants so matching is reliable
-  src/parse.ts        medicine giver's words -> doses          (parseDose, applyTimeAnswer, needsTime)
+  src/parse.ts        medicine giver's words -> doses          (parseDose, splitMedicines, applyTimeAnswer)
   src/cues.ts         pehchaan                                 (CUE_OPTIONS, clashes, fitsBox, nextCount)
   src/classify.ts     patient's words -> one of five kinds     (classify, confirms, wantsMore)
   src/callFlow.ts     the reminder and practice calls          (begin, onHeard, judge, callScript)
   src/counterFlow.ts  the conversation at the counter          (counterStart, counterAnswer, counterPlan)
   src/schedule.ts     dates, supply, tablets left
-  test/               179 tests: sentences in Hindi and English, call paths, the counter conversation
+  test/               214 tests: sentences in Hindi and English, call paths, the counter conversation
 apps/server/        Hono server, bundled into one file
   src/config.ts       settings from environment variables, all optional
   src/store.ts        data in one JSON file, the clock, the sample patient
@@ -424,12 +443,13 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - [ ] **P6 Wispr Flow** (section 5.8).
       Done 29 Nov: the word lists read the spellings a dictation tool writes, and a
       sentence that carries a dose is never a "sahi hai" (section 9).
+      Done 29 Nov evening: C7 to C9 below.
       Still to do: try Flow on a real phone against the counter page, ten sentences in
       Hinglish mode and ten in Hindi mode, and write down exactly what Flow writes. Say in
       the README, video and deck how we used Flow. Ask the organisers whether teams can
       get Flow API keys for the finale.
 
-### Counter and family track (teammate)
+### Counter and family track (the teammate until 29 Nov, then Falgun)
 
 - [x] **C1 Counter frame** (`pages/Counter.tsx`): a Start button (browsers need a tap
       before they play sound), then what the page says (`Said`), a `MicButton`,
@@ -446,26 +466,20 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       Alerts, today's doses with "said yes", `MedicineCard`, `tabletsLeft`, supply, call log.
 - [ ] **C6 (if time)** Marathi: copy `packs/hi.ts` to `mr.ts`, translate with a native
       speaker, add it to `packs/index.ts` and `LangCode`.
-- [ ] **C7 Parser fixes for dictated text** (`parse.ts`, `counterFlow.ts`). Found 29 Nov by
-      running the real parser on Flow-style text. Wrong today, and read back as if right:
-      "raat ko 1/2 goli", "0.5 goli" and "1.5 goli" give one tablet; "Glimepiride 2, subah
-      ek goli" gives two tablets; "Dopahar 2 baje ek goli" gives two; "2. Raat ko ek goli"
-      (a list number) gives two; "Subah 1, dopahar 0, raat 1" gives 1-1-1; "khane se aadha
-      ghanta pehle" gives half a tablet. A patch that fixes these is written and checked:
-      all 196 tests pass with it, and on the 1,016 sentences wrong answers fall from 88 to
-      21. Falgun has it as `counter-parser-fixes.patch` (`git apply` on `main`).
-- [ ] **C8 A box Flow can dictate into** (`Counter.tsx`). The typed box already takes
-      Flow's text one medicine at a time. To make it good: a plain box of several lines at
-      the medicine step; no `inputMode="numeric"` where Flow should work (the phone-number
-      step has it, so Flow hides there); act when the text lands, or show a clear button,
-      because nothing presses Send on a phone; show the words that were heard. Also: typed
-      text has no turn guard, so words dictated for one step can land on the next.
-- [ ] **C9 A whole prescription in one go** (`parse.ts`, `counterFlow.ts`, `Counter.tsx`).
-      Today three medicines dictated together become one wrong medicine with a plausible
-      read-back. Split at sentence ends and at "pehli, doosri, first, second", keep the
-      pieces in a queue, and mark, read back and confirm each one as today. Refuse to
-      blend: one piece with two food instructions, two purposes, or the same time of day
-      twice is "not understood".
+- [x] **C7 Parser fixes for dictated text** (`parse.ts`). Done 29 Nov. These were read
+      wrongly and read back as if right: "raat ko 1/2 goli", "0.5 goli" and "1.5 goli" (one
+      tablet); "Glimepiride 2, subah ek goli" (two tablets); "Dopahar 2 baje ek goli" (two);
+      "2. Raat ko ek goli", a list number (two); "Subah 1, dopahar 0, raat 1" (1-1-1);
+      "khane se aadha ghanta pehle" (half a tablet). Still open: "Glimepiride 2 BD" is read
+      as two tablets twice a day.
+- [x] **C8 A box a dictation tool can speak into** (`Counter.tsx`). Done 29 Nov: several
+      lines, sends dictated words after a pause, shows "Dictated: ...". Checked in Chrome
+      with inserted text at 360 px and on a laptop, not with Flow itself.
+- [x] **C9 A whole prescription in one go** (`parse.ts`, `counterFlow.ts`, `Counter.tsx`).
+      Done 29 Nov: `splitMedicines`, a queue in the conversation, and the page shows the
+      medicine it is on and the ones still to come. A medicine that is not daily is left out
+      with a note; one that cannot be read is asked for again while the others wait. Words
+      with no full stops and no "agli dawa" cannot be split: the page asks again.
 
 ### Later
 
@@ -475,6 +489,19 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **29 Nov** Falgun's session builds everything from now on. The teammate has stopped
+  building, so the split into two tracks no longer limits which files a session may change.
+- **29 Nov** A whole prescription can be dictated in one go. The page splits it and takes
+  the medicines one by one; nothing joins the plan before its own read-back is confirmed,
+  and the whole plan is still read back at the end. When it cannot tell where one medicine
+  ends, it does not split.
+- **29 Nov** The parser asks again rather than guess: when the words take something back,
+  when two medicines run together (two purposes, both food instructions, "1-0-1" twice, a
+  time of day that comes round again), or when the numbers cannot be matched to the times
+  of day. A plausible wrong read-back is the most dangerous thing the counter can say.
+- **29 Nov** Words that land in the counter's text box several at once are sent by the page
+  after about a second and a half, and only if the page is still on the question they
+  were dictated for. Typing waits for Send as before.
 - **29 Nov** Wispr Flow comes into the product as the Flow app dictating into the counter
   page, not through its API, which is closed to new users. We also build by voice with
   it. Section 5.8 has the facts and the plan.
@@ -550,7 +577,11 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - Team changes: the dashboard's text says teams were locked when Round 2 started on
   27 Nov. The logged-in dashboard is the final word.
 - What does Flow really write for "BD", "1-0-1", "ek shunya ek" and "aadhi goli", in
-  Hinglish mode and in Hindi mode? Our test sentences are simulated (section 5.8).
+  Hinglish mode and in Hindi mode? Our test sentences are simulated (section 5.8). Does
+  its bubble appear over the counter's text box in Chrome on Android, and do the words
+  reach the page? Nobody has tried.
+- The phone-number box has a number keypad, where Flow's bubble is expected to hide. Keep
+  the keypad, or let Flow dictate the number too?
 - Which device runs Flow for the demo? There is no Linux app, and Falgun's laptop is Linux.
 - Will the organisers give teams Flow API keys for the finale?
 - The counter page's own final question ("... sab sahi hai?") still counts as a yes if a
@@ -594,7 +625,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 ```bash
 npm install          # once
 npm run dev          # server on :8080 and pages on :5173, both reloading
-npm test             # 196 tests
+npm test             # 231 tests
 npm run typecheck
 npm run build        # dist/server.mjs and dist/public
 npm start            # run the build on :8080
