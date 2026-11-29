@@ -117,14 +117,6 @@ DEMO_MODE=false COUNTER_PIN=2468 docker compose up --build -d
 
 It is still a prototype: one shared PIN is the only sign-in, and the data is one file.
 
-## Put the demo on a live link
-
-`render.yaml` deploys the demo to Render's free plan, in demo mode and with no keys. Open
-<https://render.com/deploy?repo=https://github.com/palfalgun/dawa-li>, sign in and confirm.
-The address it gives is `https`, so a phone's microphone works there. The free plan keeps
-no files, so every restart begins again from the sample patient, and an app that nobody has
-opened for 15 minutes takes about a minute to wake.
-
 ## What it never does
 
 - Give medical advice, or change a dose.
