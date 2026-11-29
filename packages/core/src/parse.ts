@@ -1,6 +1,6 @@
 import { SLOTS, type Food, type Purpose, type Slot } from "./types";
 import type { Pack } from "./packs/types";
-import { findKey, norm } from "./text";
+import { findKey, findPhrase, norm } from "./text";
 
 /*
  * Turns what the medicine giver says about ONE medicine into doses.
@@ -14,9 +14,20 @@ import { findKey, norm } from "./text";
 
 export interface ParsedDose {
   doses: Record<Slot, number>;
+  /**
+   * The number of tablets, when one was said: 2 for "roz do goli". Null when none was said.
+   * Kept so that asking "when?" afterwards does not turn two tablets into one.
+   */
+  each: number | null;
   food: Food;
   /** Days of supply, if said. */
   days: number | null;
+  /**
+   * The words that say this medicine is not taken every day ("hafte mein ek baar", "SOS"),
+   * or null. A plan only holds doses for every day, so such a medicine must be left out,
+   * never turned into a daily one.
+   */
+  notDaily: string | null;
   purpose: Purpose | null;
   /** What the page still has to ask. */
   uncertain: Array<"time">;
@@ -35,6 +46,24 @@ const ABBREVIATIONS: Record<string, "od" | "bd" | "tds" | "hs"> = {
   hs: "hs", "एचएस": "hs",
 };
 const ONCE_TWICE: Record<string, number> = { once: 1, twice: 2, thrice: 3 };
+/** "din mein do baar": the word after "day" that makes it "in a day", not days of supply. */
+const IN_A = new Set(["में", "मे", "mein", "me", "mai"].map(norm));
+
+/* Weekly, on alternate days, on named days, or only when needed: not a daily medicine. */
+const NOT_DAILY = [
+  "हफ्ते में", "सप्ताह में", "महीने में", "हर हफ्ते", "हर सप्ताह", "हर महीने", "साप्ताहिक",
+  "hafte mein", "hafte me", "har hafte", "mahine mein", "mahine me", "har mahine",
+  "weekly", "monthly", "once a week", "twice a week", "times a week", "per week", "every week", "once a month", "per month", "every month",
+  "एक दिन छोड़कर", "एक दिन छोड़ कर", "एक दिन छोड़ के", "दिन छोड़कर", "दिन छोड़ कर", "हर दूसरे दिन", "हर तीसरे दिन",
+  "ek din chhodkar", "ek din chhod kar", "ek din chhod ke", "ek din chodkar", "ek din chod kar", "har dusre din", "har doosre din",
+  "alternate day", "alternate days", "every other day", "every alternate day", "every second day", "every third day",
+  "जरूरत पड़ने पर", "जरूरत पड़े तो", "जरूरत हो तो", "जरूरत होने पर", "जरूरत पर", "दर्द होने पर", "दर्द हो तो", "बुखार होने पर", "बुखार आने पर", "बुखार हो तो", "एसओएस",
+  "zaroorat padne par", "zarurat padne par", "jarurat padne par", "zaroorat ho to", "zarurat ho to", "dard hone par", "dard ho to", "bukhar hone par", "bukhar aane par", "bukhar ho to",
+  "sos", "s o s", "prn", "when needed", "as needed", "if needed", "when required", "as required", "if required", "only when",
+  "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "बृहस्पतिवार", "शुक्रवार", "शनिवार", "रविवार", "इतवार",
+  "somvar", "somwar", "mangalvar", "mangalwar", "budhvar", "budhwar", "guruvar", "guruwar", "shukravar", "shukrawar", "shanivar", "shaniwar", "ravivar", "raviwar", "itwar",
+  "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+];
 
 const emptyDoses = (): Record<Slot, number> => ({ morning: 0, afternoon: 0, night: 0 });
 
@@ -51,7 +80,8 @@ function shorthand(raw: string): Record<Slot, number> | null {
   const m = text.match(new RegExp(`(?:^|[^\\d.])${piece}\\s*[-–—]\\s*${piece}\\s*[-–—]\\s*${piece}(?![\\d.])`));
   if (!m) return null;
   const [a, b, c] = [toNumber(m[1]), toNumber(m[2]), toNumber(m[3])];
-  if (a === null || b === null || c === null) return null;
+  // "0-0-0" is no tablet at any time: not a dose.
+  if (a === null || b === null || c === null || a + b + c === 0) return null;
   return { morning: a, afternoon: b, night: c };
 }
 
@@ -74,6 +104,7 @@ export function parseDose(raw: string, pack: Pack): ParsedDose {
 
   const food: Food = findKey(text, pack.hear.food) ?? "any";
   const purpose = findKey(text, pack.hear.purposes);
+  const notDaily = findPhrase(text, NOT_DAILY);
 
   // Days of supply: "ek mahine", "15 din", "2 weeks". A bare "mahine ki dawa" is one month.
   let days: number | null = null;
@@ -81,6 +112,11 @@ export function parseDose(raw: string, pack: Pack): ParsedDose {
     const factor = has(pack.hear.units.month, t.w) ? 30 : has(pack.hear.units.week, t.w) ? 7 : has(pack.hear.units.day, t.w) ? 1 : 0;
     if (!factor || days !== null) return;
     const prev = toks[i - 1];
+    // "ek din mein do baar" is twice in a day, not one day of tablets
+    if (factor === 1 && toks[i + 1] && IN_A.has(toks[i + 1].w) && (prev?.num === undefined || prev.num === 1)) {
+      if (prev) prev.used = true;
+      return;
+    }
     if (prev && prev.num !== undefined && !prev.used && prev.num > 0) {
       days = Math.round(prev.num * factor);
       prev.used = true;
@@ -92,10 +128,16 @@ export function parseDose(raw: string, pack: Pack): ParsedDose {
     if (t.num !== undefined && toks[i + 1] && DOSE_UNITS.has(toks[i + 1].w)) t.used = true;
   });
 
+  // The number of tablets that was said, if any. Set further down, once strengths, days of
+  // supply and "times a day" have been set aside.
+  let said: number | null = null;
+
   const done = (doses: Record<Slot, number>, via: ParsedDose["via"], uncertain: ParsedDose["uncertain"] = []): ParsedDose => ({
     doses,
+    each: said,
     food,
     days,
+    notDaily,
     purpose,
     uncertain,
     via,
@@ -113,7 +155,7 @@ export function parseDose(raw: string, pack: Pack): ParsedDose {
       return done({ morning: a, afternoon: b, night: c }, "shorthand");
     }
     const run = toks.slice(i, i + 3);
-    if (run.length === 3 && run.every((x) => x.num !== undefined && !x.used && x.num <= 3) && run.some((x) => x.num === 0)) {
+    if (run.length === 3 && run.every((x) => x.num !== undefined && !x.used && x.num <= 3) && run.some((x) => x.num === 0) && run.some((x) => x.num! > 0)) {
       return done({ morning: run[0].num!, afternoon: run[1].num!, night: run[2].num! }, "shorthand");
     }
   }
@@ -142,6 +184,7 @@ export function parseDose(raw: string, pack: Pack): ParsedDose {
   const marks = toks.map((t, i) => ({ i, slot: slotWord.get(t.w) })).filter((m): m is { i: number; slot: Slot } => Boolean(m.slot));
   const isQty = (t: Tok | undefined) => t !== undefined && t.num !== undefined && !t.used && t.num > 0 && t.num <= 3;
   const firstQty = toks.findIndex((t) => isQty(t));
+  said = toks[firstQty]?.num ?? null;
 
   if (marks.length) {
     const doses = emptyDoses();
@@ -178,7 +221,7 @@ export function parseDose(raw: string, pack: Pack): ParsedDose {
     return done(doses, "slots");
   }
 
-  const each = toks.find((t) => isQty(t))?.num ?? 1;
+  const each = said ?? 1;
   const kind = abbreviation as "od" | "bd" | "tds" | "hs" | null;
   if (kind === "hs") return done({ morning: 0, afternoon: 0, night: each }, "abbreviation");
   const perDay = times ?? (kind === "bd" ? 2 : kind === "tds" ? 3 : kind === "od" ? 1 : null);
@@ -189,13 +232,31 @@ export function parseDose(raw: string, pack: Pack): ParsedDose {
   return done(emptyDoses(), perDay === 1 ? via : "none", ["time"]);
 }
 
-/** Fills in the time of day after the page has asked "subah, dopahar ya raat?". */
+/** True when the words said nothing about a medicine: no time, no number, no food, no days, no purpose. */
+export function understoodNothing(parsed: ParsedDose): boolean {
+  return parsed.via === "none" && parsed.each === null && parsed.food === "any" && parsed.days === null && parsed.purpose === null && !parsed.notDaily;
+}
+
+/** True when the page still has to ask the time of day. */
+export function needsTime(parsed: ParsedDose): boolean {
+  return parsed.uncertain.includes("time") || !SLOTS.some((slot) => parsed.doses[slot] > 0);
+}
+
+/**
+ * Fills in the time of day after the page has asked "subah, dopahar ya raat?".
+ *
+ * A number said with the time wins, for each time it was said with ("subah do, raat ek").
+ * Otherwise the number said with the medicine is kept ("roz do goli"). With no number at
+ * all it is one tablet.
+ */
 export function applyTimeAnswer(parsed: ParsedDose, answer: string, pack: Pack): ParsedDose {
   const text = norm(answer);
   const said = SLOTS.filter((slot) => pack.hear.slots[slot].some((p) => ` ${text} `.includes(` ${norm(p)} `)));
-  if (!said.length) return parsed;
-  const each = Object.values(parsed.doses).find((d) => d > 0) ?? parseDose(answer, pack).doses[said[0]] ?? 1;
+  const own = parseDose(answer, pack);
+  // "Somvar ko subah": the answer itself can say the medicine is not a daily one
+  const notDaily = parsed.notDaily ?? own.notDaily;
+  if (!said.length) return notDaily === parsed.notDaily ? parsed : { ...parsed, notDaily };
   const doses = emptyDoses();
-  for (const slot of said) doses[slot] = each || 1;
-  return { ...parsed, doses, uncertain: [], via: "slots" };
+  for (const slot of said) doses[slot] = own.each !== null ? own.doses[slot] || own.each : (parsed.each ?? 1);
+  return { ...parsed, doses, notDaily, uncertain: [], via: "slots" };
 }

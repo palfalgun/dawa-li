@@ -1,13 +1,928 @@
-import { Shell } from "../components/ui";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import {
+  COLOURS,
+  COLOUR_HEX,
+  CUE_OPTIONS,
+  DEFAULT_DAYS,
+  LANGUAGES,
+  MAX_MEDICINES,
+  PURPOSES,
+  SLOTS,
+  clashes,
+  counterAnswer,
+  counterLines,
+  counterPlan,
+  counterReadOut,
+  counterRemove,
+  counterReopen,
+  counterRepeat,
+  counterSaved,
+  counterStart,
+  en,
+  getPack,
+  renderCounterLine,
+  type CounterAnswer,
+  type CounterLine,
+  type CounterState,
+  type CounterStep,
+  type Cue,
+  type CueKind,
+  type LangCode,
+  type Pack,
+  type ParsedDose,
+  type Slot,
+} from "@dawa/core";
+import { ApiError, api } from "../api";
+import { Button, Chip, CueMark, Icon, MedicineCard, MicButton, Said, Shell, slotLabel } from "../components/ui";
+import { engines, listen, speak, stopSpeaking } from "../voice/speech";
 
-/* Placeholder. See CONTEXT.md, section 8, for who builds this page and what it must do. */
+/*
+ * The medicine counter. A family member holds the phone; the medicine giver speaks.
+ *
+ * The conversation itself (what is asked, what an answer means, when a plan may be saved)
+ * lives in @dawa/core, counterFlow.ts, where it is tested. This page only gives it a voice:
+ * it says each question, listens once, and hands back what it heard. Every question can
+ * also be answered by a tap or by typing, so a missing microphone never blocks the flow.
+ */
+
+/* ---------- things the family can tap ---------- */
+
+/**
+ * What the family calls the patient. Written in each language a call can be in, because the
+ * name is spoken inside a call sentence: "Papa ko subah ki dawa de dijiye."
+ */
+const LABELS: Array<Record<LangCode, string>> = [
+  { hi: "पापा", en: "Papa" },
+  { hi: "माँ", en: "Maa" },
+  { hi: "दादा", en: "Dada" },
+  { hi: "दादी", en: "Dadi" },
+  { hi: "नाना", en: "Nana" },
+  { hi: "नानी", en: "Nani" },
+];
+
+/** Sentences a medicine giver really says, for showing the flow with no microphone. */
+const SAMPLE_MEDICINES: Record<LangCode, string[]> = {
+  hi: ["शुगर की गोली, सुबह और रात एक एक, खाने के बाद। एक महीने की दवा है।", "बीपी की गोली, सुबह एक, खाली पेट।", "रात को आधी गोली, खाने के बाद।", "1-0-1 खाने के बाद, 15 दिन"],
+  en: ["One in the morning and one at night, after food, for 30 days", "BP tablet, one in the morning, empty stomach", "Half a tablet at night, after food", "1-0-1 after food, for 15 days"],
+};
+
+/** Shorter things that are understood too. The last one makes the page ask the time. */
+const ALSO_UNDERSTOOD: Record<LangCode, string[]> = {
+  hi: ["1-0-1", "BD", "दिन में तीन बार", "रोज़ एक गोली"],
+  en: ["1-0-1", "BD", "three times a day", "one tablet daily"],
+};
+
+const SAMPLE_LOOKS: Record<LangCode, string[]> = {
+  hi: ["छोटी सफ़ेद गोली", "बड़ी गुलाबी गोली", "पीला कैप्सूल", "लंबी सफ़ेद गोली", "छोटी नारंगी गोली"],
+  en: ["Small white tablet", "Big pink tablet", "Yellow capsule", "Long white tablet", "Small orange tablet"],
+};
+
+/** A small picture for each way of recognising a medicine. */
+const EXAMPLE_CUE: Record<CueKind, Cue> = {
+  lines: { kind: "lines", value: "2" },
+  colour: { kind: "colour", value: "red" },
+  bands: { kind: "bands", value: "2" },
+  box: { kind: "box", value: "" },
+  look: { kind: "look", value: "" },
+  purpose: { kind: "purpose", value: "sugar" },
+};
+
+/** One-tap answers to "morning, afternoon or night?". */
+const TIME_CHIPS: Slot[][] = [["morning"], ["afternoon"], ["night"], ["morning", "night"]];
+
+/** How long to listen. A phone number or a whole medicine takes longer to say than "sahi hai". */
+const LISTEN_MS: Partial<Record<CounterStep, number>> = { phone: 15_000, medicine: 15_000, mark: 12_000 };
+/** A microphone that comes back empty this quickly is missing or blocked, not a silent person. */
+const BROKEN_MIC_MS = 1000;
+
+const PHASES = ["Patient", "Medicines", "Check and save"];
+const phaseOf = (step: CounterStep) =>
+  step === "final" || step === "confirmed" || step === "saved" ? 2 : step === "medicine" || step === "time" || step === "mark" || step === "readBack" || step === "more" ? 1 : 0;
+
+function titleOf(s: CounterState): string {
+  switch (s.step) {
+    case "phone":
+      return "The patient's mobile number";
+    case "phoneConfirm":
+      return "Is this the right number?";
+    case "label":
+      return "The patient";
+    case "language":
+      return "The language of the calls";
+    case "pehchaan":
+      return "How medicines are recognised";
+    case "medicine":
+      return `Medicine ${s.medicines.length + 1} of up to ${MAX_MEDICINES}`;
+    case "time":
+      return `Medicine ${s.medicines.length + 1}: when is it taken?`;
+    case "mark":
+      return s.draft?.kind === "look" || s.draft?.kind === "purpose" ? `Medicine ${s.medicines.length + 1}: describe it` : `Medicine ${s.medicines.length + 1}: mark the strip`;
+    case "readBack":
+      return `Medicine ${s.medicines.length + 1}: is this right?`;
+    case "more":
+      return "Another medicine?";
+    case "final":
+      return "The whole plan, read back";
+    case "confirmed":
+      return "Saving the plan";
+    case "saved":
+      return "Saved";
+  }
+}
+
+const qty = (n: number) => (n === 0.5 ? "½" : n === 1.5 ? "1½" : String(n));
+const spaced = (phone: string) => (phone.length === 10 ? `${phone.slice(0, 5)} ${phone.slice(5)}` : phone);
+const gloss = (line: CounterLine, pack: Pack) => (pack.code === "en" ? undefined : renderCounterLine(line, en));
+
+/** A realistic answer to the question on screen, so the whole flow can be shown by tapping. */
+function sampleFor(s: CounterState, pack: Pack): { answer: CounterAnswer; shown: string } | null {
+  const said = (text: string) => ({ answer: { said: text }, shown: text });
+  const n = s.medicines.length;
+  switch (s.step) {
+    case "phone":
+      return said("98765 43210");
+    case "phoneConfirm":
+    case "readBack":
+    case "final":
+      return said(pack.chips.confirm);
+    case "label":
+      return { answer: { label: LABELS[0] }, shown: LABELS[0][pack.code] };
+    case "language":
+      return said(pack.hear.languages.hi[0]);
+    case "pehchaan":
+      return said(pack.hear.cueKinds.lines[0]);
+    case "medicine":
+      return said(SAMPLE_MEDICINES[pack.code][n % SAMPLE_MEDICINES[pack.code].length]);
+    case "time":
+      return said(pack.slot("morning"));
+    case "mark": {
+      const free = <K extends string>(kind: "colour" | "purpose", all: readonly K[]) => all.find((value) => !clashes({ kind, value }, s.medicines)) ?? all[0];
+      if (s.draft?.kind === "colour") return said(pack.hear.colours[free("colour", COLOURS)][0]);
+      if (s.draft?.kind === "purpose") return said(pack.hear.purposes[free("purpose", PURPOSES)][0]);
+      if (s.draft?.kind === "look") return said(SAMPLE_LOOKS[pack.code][n % SAMPLE_LOOKS[pack.code].length]);
+      return said(pack.chips.done);
+    }
+    case "more":
+      return said(n < 3 ? pack.chips.yes : pack.chips.noMore);
+    default:
+      return null;
+  }
+}
+
+/** The last answer, and how it reached the page, so the family can see what was understood. */
+type Given = { text: string; how: "Heard" | "Typed" | "Tapped" | "Sample" };
+
+type Saving = { status: "idle" | "saving" } | { status: "failed"; message: string } | { status: "saved"; patientId: string };
+
+/* ---------- the page ---------- */
+
 export function Counter() {
+  /** The language the page speaks to the family and the medicine giver. Not the patient's. */
+  const [ui, setUi] = useState<LangCode>("hi");
+  const [conv, setConv] = useState<CounterState | null>(null);
+  const [mic, setMic] = useState<"idle" | "speaking" | "listening">("idle");
+  const [noMic, setNoMic] = useState(false);
+  const [given, setGiven] = useState<Given | null>(null);
+  const [typed, setTyped] = useState("");
+  const [saving, setSaving] = useState<Saving>({ status: "idle" });
+
+  // The newest state, for answers that arrive from a listener started on an earlier render.
+  const convRef = useRef<CounterState | null>(null);
+  // Whatever the page is doing now: speaking a turn, or listening. Aborting it stops it.
+  const activity = useRef<AbortController | null>(null);
+  const noMicRef = useRef(false);
+  const typedBox = useRef<HTMLInputElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+
+  const pack = getPack(ui);
+
+  const put = (next: CounterState | null) => {
+    convRef.current = next;
+    setConv(next);
+  };
+  const apply = (change: (s: CounterState) => CounterState) => {
+    const current = convRef.current;
+    if (!current) return;
+    const next = change(current);
+    if (next !== current) put(next);
+  };
+  const flagNoMic = (broken: boolean) => {
+    noMicRef.current = broken;
+    setNoMic(broken);
+  };
+
+  /** Listens once. A microphone that is missing or blocked is not an answer: the page waits. */
+  async function hear(state: CounterState, signal: AbortSignal) {
+    if (engines().listen === "none") {
+      flagNoMic(true);
+      return setMic("idle");
+    }
+    setMic("listening");
+    const began = performance.now();
+    // A look or a purpose is spoken on the call in the family's own words, so it is heard in
+    // the language of the calls. Everything else is heard in the counter's language.
+    const ownWords = state.step === "mark" && (state.draft?.kind === "look" || state.draft?.kind === "purpose");
+    const ear = ownWords && state.language ? getPack(state.language) : pack;
+    const answer = await listen(ear.code, ear.bcp47, LISTEN_MS[state.step] ?? 8000, signal);
+    if (signal.aborted) return;
+    setMic("idle");
+    if (!answer?.text) {
+      if (performance.now() - began < BROKEN_MIC_MS) flagNoMic(true);
+      return;
+    }
+    flagNoMic(false);
+    submit({ said: answer.text }, { text: answer.text, how: "Heard" }, state.turn);
+  }
+
+  /** One turn: say the question, then listen once. Never listen while speaking. */
+  async function takeTurn(state: CounterState, signal: AbortSignal) {
+    const lines = counterLines(state);
+    if (lines.length) setMic("speaking");
+    for (const line of lines) {
+      await speak(renderCounterLine(line, pack), pack.code, pack.bcp47, signal);
+      if (signal.aborted) return;
+    }
+    // Only now has the whole plan been read aloud, and only now can it be confirmed.
+    if (state.step === "final") apply(counterReadOut);
+    // Someone with the text box open is typing their answer: listening too would send two.
+    const typingNow = typedBox.current !== null && document.activeElement === typedBox.current;
+    if (!state.listen || noMicRef.current || typingNow) return setMic("idle");
+    await hear(state, signal);
+  }
+
+  const turn = conv?.turn;
+  useEffect(() => {
+    const state = convRef.current;
+    if (!state) return;
+    const control = new AbortController();
+    activity.current = control;
+    // A short wait before speaking. React's StrictMode runs an effect twice in development;
+    // the first run is cancelled here before it has said anything, so no question is said twice.
+    const timer = window.setTimeout(() => void takeTurn(state, control.signal), 60);
+    return () => {
+      window.clearTimeout(timer);
+      control.abort();
+      activity.current?.abort();
+      stopSpeaking();
+    };
+    // a new turn, or the same turn in the other language
+  }, [turn, ui]);
+
+  // On a phone the next question can be off the top of the screen after a tap lower down.
+  useEffect(() => {
+    const box = top.current?.getBoundingClientRect();
+    if (!box || (box.top >= 0 && box.top < window.innerHeight * 0.5)) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    top.current?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
+  }, [turn]);
+
+  async function savePlan(state: CounterState) {
+    const plan = counterPlan(state);
+    if (!plan) return;
+    setSaving({ status: "saving" });
+    try {
+      const { patientId } = await api.savePlan(plan);
+      setSaving({ status: "saved", patientId });
+      apply(counterSaved);
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : "The server could not be reached. Check the connection and try again.";
+      setSaving({ status: "failed", message });
+    }
+  }
+
+  /** An answer: heard, typed or tapped. `from` is the turn a listener was started on. */
+  function submit(answer: CounterAnswer, shown: Given, from?: number) {
+    const current = convRef.current;
+    if (!current || (from !== undefined && from !== current.turn)) return;
+    const next = counterAnswer(current, answer, pack);
+    if (next === current) return;
+    setGiven(shown);
+    setTyped("");
+    put(next);
+    // Read back and confirmed: only now is there a plan to save.
+    if (next.step === "confirmed") void savePlan(next);
+  }
+
+  function start() {
+    setGiven(null);
+    setTyped("");
+    setSaving({ status: "idle" });
+    flagNoMic(false);
+    put(counterStart());
+  }
+
+  function startAgain() {
+    const begun = convRef.current && convRef.current.step !== "saved" && convRef.current.phone;
+    if (begun && !window.confirm("Start again? What has been recorded so far will be cleared.")) return;
+    activity.current?.abort();
+    stopSpeaking();
+    setMic("idle");
+    setGiven(null);
+    setSaving({ status: "idle" });
+    put(null);
+  }
+
+  if (!conv) return <StartScreen ui={ui} onLanguage={setUi} onStart={start} />;
+
+  const callPack = getPack(conv.language ?? ui);
+  const reading = conv.step === "final" && !conv.readOut;
+  const busy = saving.status === "saving";
+  const canAnswer = conv.say.length > 0 && conv.step !== "saved" && !reading;
+  const sample = busy ? null : sampleFor(conv, pack);
+  const say = (line: CounterLine) => renderCounterLine(line, pack);
+  const tap = (answer: CounterAnswer, text: string) => submit(answer, { text, how: "Tapped" });
+  const tapSaid = (text: string) => submit({ said: text }, { text, how: "Tapped" });
+
+  function onMic() {
+    const current = convRef.current;
+    if (!current || !current.say.length) return;
+    if (mic === "listening") {
+      activity.current?.abort();
+      return setMic("idle");
+    }
+    // The read-back of the whole plan cannot be cut short.
+    if (mic === "speaking" && current.step === "final" && !current.readOut) return;
+    activity.current?.abort();
+    stopSpeaking();
+    const control = new AbortController();
+    activity.current = control;
+    void hear(current, control.signal);
+  }
+
+  function onTyped(event: FormEvent) {
+    event.preventDefault();
+    const text = typed.trim();
+    if (text) submit({ said: text }, { text, how: "Typed" });
+  }
+
+  /** A one-tap answer, in the counter language with the English underneath. */
+  const answerChip = (key: "confirm" | "reject" | "done" | "yes" | "noMore", icon?: "check" | "x") => (
+    <Chip onClick={() => tapSaid(pack.chips[key])} className="min-h-12 px-5">
+      {icon ? <Icon name={icon} size={17} /> : null}
+      <span className="native">{pack.chips[key]}</span>
+      {ui !== "en" ? <span className="text-[0.82rem] font-[520] text-muted">{en.chips[key]}</span> : null}
+    </Chip>
+  );
+
+  const main = conv.say.at(-1);
+
   return (
     <Shell>
-      <div className="rounded-card border border-dashed border-ink/25 bg-white p-8 text-center">
-        <h1 className="text-[1.5rem] font-[720]">Counter page</h1>
-        <p className="mt-2 text-muted">Not built yet. The logic and the server behind it are ready and tested.</p>
+      <div ref={top} className="scroll-mt-20">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <ol className="flex items-center gap-1.5 text-[0.84rem] font-[640]" aria-label="Progress">
+            {PHASES.map((name, i) => {
+              const at = phaseOf(conv.step);
+              return (
+                <li
+                  key={name}
+                  aria-current={i === at ? "step" : undefined}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${i === at ? "bg-ink text-white" : i < at ? "bg-teal-soft text-teal-deep" : "bg-ink/6 text-muted"}`}
+                >
+                  {i < at ? <Icon name="check" size={14} /> : <span className="tabular-nums">{i + 1}</span>}
+                  <span className={i === at ? "" : "max-sm:sr-only"}>{name}</span>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="flex items-center gap-2">
+            <LanguageSwitch ui={ui} onChange={setUi} />
+            {conv.step !== "saved" ? (
+              <button type="button" onClick={startAgain} disabled={busy} className="rounded-full px-3 py-2 text-[0.86rem] font-[620] text-muted hover:bg-ink/6 hover:text-ink disabled:opacity-45">
+                Start again
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start">
+          {/* ---------- the conversation ---------- */}
+          <section className="min-w-0" aria-live="polite">
+            <p className="text-[0.8rem] font-[680] tracking-[0.07em] text-teal uppercase">{titleOf(conv)}</p>
+
+            <div key={conv.turn} className="mt-2.5 grid gap-2.5">
+              {conv.lead.map((line, i) => (
+                <div key={i} className="animate-rise flex items-start gap-2.5 rounded-2xl bg-amber-soft px-4 py-3 text-amber">
+                  <Icon name="alert" size={18} className="mt-1 shrink-0" />
+                  <p className="native text-[1rem] font-[600]">
+                    {say(line)}
+                    {gloss(line, pack) ? <span className="mt-0.5 block text-[0.86rem] font-[500] opacity-80">{gloss(line, pack)}</span> : null}
+                  </p>
+                </div>
+              ))}
+
+              {conv.step === "label" ? (
+                <div className="animate-rise rounded-card border border-line bg-white px-5 py-4">
+                  <p className="text-[clamp(1.3rem,1.05rem+1.1vw,1.75rem)] leading-snug font-[640]">What does the family call the patient?</p>
+                  <p className="mt-1.5 text-[0.9rem] text-muted">The family is told about "Papa" or "Maa", not about a number.</p>
+                </div>
+              ) : conv.step === "final" ? (
+                <>
+                  <Said text={say({ t: "finalIntro", count: conv.medicines.length })} gloss={gloss({ t: "finalIntro", count: conv.medicines.length }, pack)} />
+                  <ol className="grid gap-2">
+                    {conv.medicines.map((medicine, i) => (
+                      <li key={i} className="flex gap-3 rounded-2xl border border-line bg-white px-4 py-3">
+                        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-teal-soft text-[0.86rem] font-[720] text-teal-deep">{i + 1}</span>
+                        <p className="native min-w-0 text-[1.02rem] font-[600] break-words">
+                          {say({ t: "readBack", medicine })}
+                          {gloss({ t: "readBack", medicine }, pack) ? <span className="mt-0.5 block text-[0.86rem] font-[450] text-muted">{gloss({ t: "readBack", medicine }, pack)}</span> : null}
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                  <Said big tone="teal" text={say({ t: "finalConfirm" })} gloss={gloss({ t: "finalConfirm" }, pack)} />
+                </>
+              ) : conv.step === "confirmed" ? (
+                <SavingCard saving={saving} onRetry={() => void savePlan(conv)} onChange={() => { setSaving({ status: "idle" }); apply(counterReopen); }} />
+              ) : main ? (
+                <Said big tone="teal" text={say(main)} gloss={gloss(main, pack)} />
+              ) : null}
+            </div>
+
+            {given ? (
+              <p className="mt-2.5 text-[0.88rem] break-words text-muted">
+                {given.how}: <span className="native font-[600] text-ink/80">“{given.text}”</span>
+              </p>
+            ) : null}
+
+            {/* ---------- speaking and listening: always right under the question ---------- */}
+            {conv.say.length ? (
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                {conv.step !== "saved" ? (
+                  <MicButton
+                    state={mic}
+                    onClick={onMic}
+                    disabled={busy || engines().listen === "none" || (reading && mic === "speaking")}
+                    label={mic === "speaking" ? (reading ? "Reading the plan back…" : "Speaking… tap to answer now") : undefined}
+                  />
+                ) : null}
+                {!busy ? (
+                  <button type="button" onClick={() => apply(counterRepeat)} className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[0.9rem] font-[620] text-muted hover:bg-ink/6 hover:text-ink">
+                    <Icon name="refresh" size={16} /> Hear it again
+                  </button>
+                ) : null}
+                {noMic && conv.step !== "saved" ? (
+                  <p role="status" className="flex basis-full items-center gap-2 text-[0.92rem] font-[600] text-amber">
+                    <Icon name="alert" size={17} className="shrink-0" /> No microphone. Tap or type your answer.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
+            {/* ---------- what goes with this question ---------- */}
+            <div className="mt-4 grid grid-cols-1 gap-3">
+              {conv.step === "phone" ? <Hint>Say the ten digits one by one, or type them. The number is read back before anything else happens.</Hint> : null}
+
+              {conv.step === "phoneConfirm" ? <p className="rounded-card border border-line bg-white px-5 py-4 text-center text-[clamp(1.7rem,1.2rem+2.4vw,2.4rem)] font-[720] tracking-[0.04em] tabular-nums">{spaced(conv.phone)}</p> : null}
+
+              {conv.step === "label" ? (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {LABELS.map((label) => (
+                    <button
+                      key={label.en}
+                      type="button"
+                      onClick={() => tap({ label }, label[ui])}
+                      className="flex min-h-16 flex-col items-center justify-center rounded-2xl border border-ink/15 bg-white px-3 py-2 transition-colors hover:border-teal"
+                    >
+                      <span className="native text-[1.2rem] font-[660]">{label[ui]}</span>
+                      <span className="text-[0.82rem] text-muted">{ui === "en" ? label.hi : label.en}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
+              {conv.step === "language" ? (
+                <div className="flex flex-wrap gap-2">
+                  {LANGUAGES.map((code) => {
+                    const p = getPack(code);
+                    return (
+                      <Chip key={code} onClick={() => tap({ language: code }, p.nativeName)} className="min-h-12 px-5">
+                        <span className="native">{p.nativeName}</span>
+                        {p.name !== p.nativeName ? <span className="text-[0.82rem] font-[520] text-muted">{p.name}</span> : null}
+                      </Chip>
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              {conv.step === "pehchaan" ? (
+                <>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {CUE_OPTIONS.map((option) => (
+                      <button
+                        key={option.kind}
+                        type="button"
+                        onClick={() => tap({ pehchaan: option.kind }, option.title)}
+                        className="flex items-center gap-3 rounded-2xl border border-ink/15 bg-white p-3 text-left transition-colors hover:border-teal"
+                      >
+                        <span className="shrink-0 rounded-xl bg-paper p-1">
+                          <CueMark cue={EXAMPLE_CUE[option.kind]} slot="morning" size={46} />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-[1rem] leading-tight font-[660]">{option.title}</span>
+                          <span className="mt-0.5 block text-[0.83rem] leading-snug text-muted">{option.hint}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  <Chip active={conv.callTo === "helper"} onClick={() => tap({ helper: conv.callTo !== "helper" }, "Someone else gives the medicine")} className="justify-self-start">
+                    <Icon name="family" size={17} /> Someone else gives the medicine
+                  </Chip>
+                  {conv.callTo === "helper" ? <Hint>The calls will go to that person: "Give {conv.label?.en ?? "Papa"} the morning medicine." Now choose how they tell the medicines apart.</Hint> : null}
+                </>
+              ) : null}
+
+              {conv.step === "medicine" && conv.problem === "not_daily" ? (
+                <div role="status" className="flex gap-3 rounded-2xl border border-amber/25 bg-amber-soft px-4 py-3">
+                  <Icon name="alert" size={19} className="mt-0.5 shrink-0 text-amber" />
+                  <p className="text-[0.92rem] leading-relaxed text-ink/85">
+                    <span className="font-[680] text-amber">That medicine was left out.</span> It sounds like one that is not taken every day: weekly, on alternate days, on certain days, or only when needed. The
+                    calls can only remind about medicines taken every day. Explain it to the family in the usual way, then say the next daily medicine.
+                  </p>
+                </div>
+              ) : null}
+
+              {conv.step === "medicine" ? (
+                <div className="rounded-2xl border border-line bg-white px-4 py-3">
+                  <p className="text-[0.88rem] text-muted">The medicine giver says when and how much, the way they always do. Shorthand works too:</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {ALSO_UNDERSTOOD[ui].map((text) => (
+                      <button key={text} type="button" onClick={() => tapSaid(text)} className="native rounded-full bg-paper px-3 py-1.5 text-[0.9rem] font-[600] hover:bg-teal-soft hover:text-teal-deep">
+                        {text}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {conv.draft && (conv.step === "time" || conv.step === "mark") ? <Understood parsed={conv.draft.parsed} /> : null}
+
+              {conv.step === "time" ? (
+                <div className="flex flex-wrap gap-2">
+                  {TIME_CHIPS.map((slots) => {
+                    const text = slots.map((slot) => pack.slot(slot)).join(" ");
+                    return (
+                      <Chip key={text} onClick={() => tapSaid(text)} className="min-h-12 px-5">
+                        <span className="native">{slots.map((slot) => pack.slot(slot)).join(" + ")}</span>
+                        {ui !== "en" ? <span className="text-[0.82rem] font-[520] text-muted">{slots.map((slot) => en.slot(slot)).join(" + ")}</span> : null}
+                      </Chip>
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              {conv.step === "mark" && conv.draft ? <MarkStep conv={conv} draft={conv.draft} pack={pack} callPack={callPack} onAnswer={tap} /> : null}
+
+              {/* Show what was understood before anyone is asked to confirm it: the very medicine being read back. */}
+              {conv.step === "readBack" && main?.t === "confirmMedicine" ? (
+                <MedicineCard
+                  med={main.medicine}
+                  pack={callPack}
+                  index={conv.medicines.length}
+                  footer={conv.draft?.parsed.days === null ? <p className="mt-3 border-t border-line pt-2.5 text-[0.84rem] text-muted">The number of days was not said, so this is {DEFAULT_DAYS} days.</p> : undefined}
+                />
+              ) : null}
+
+              {conv.step === "more" && conv.medicines.length >= MAX_MEDICINES ? <Hint>A plan holds up to {MAX_MEDICINES} medicines.</Hint> : null}
+
+              {reading ? <Hint>Listen to the whole plan first. It can be confirmed when the reading ends.</Hint> : null}
+            </div>
+
+            {/* ---------- answering by a tap, or by typing ---------- */}
+            <fieldset disabled={reading || busy} className="mt-3 grid min-w-0 grid-cols-1 gap-3 disabled:opacity-45">
+              <div className="flex flex-wrap gap-2">
+                {conv.step === "phoneConfirm" || conv.step === "readBack" || conv.step === "final" ? (
+                  <>
+                    {answerChip("confirm", "check")}
+                    {answerChip("reject", "x")}
+                  </>
+                ) : null}
+                {conv.step === "mark" && conv.draft?.cue ? answerChip("done", "check") : null}
+                {conv.step === "medicine" && conv.medicines.length ? answerChip("noMore") : null}
+                {conv.step === "more" ? (
+                  <>
+                    {conv.medicines.length < MAX_MEDICINES ? answerChip("yes") : null}
+                    {answerChip("noMore")}
+                  </>
+                ) : null}
+                {sample ? (
+                  <Chip onClick={() => submit(sample.answer, { text: sample.shown, how: "Sample" })} className="max-w-full border-dashed text-ink/80">
+                    <Icon name="play" size={15} className="shrink-0" />
+                    <span className="shrink-0 font-[560] text-muted">Try a sample</span>
+                    <span className="native min-w-0 truncate">{sample.shown}</span>
+                  </Chip>
+                ) : null}
+              </div>
+
+              {canAnswer || reading ? (
+                <form onSubmit={onTyped} className="flex min-w-0 gap-2">
+                  <label className="sr-only" htmlFor="typed-answer">
+                    Type your answer
+                  </label>
+                  <input
+                    id="typed-answer"
+                    ref={typedBox}
+                    value={typed}
+                    onChange={(e) => setTyped(e.target.value)}
+                    onFocus={() => {
+                      // typing and listening at once would send two answers
+                      if (mic === "listening") onMic();
+                    }}
+                    inputMode={conv.step === "phone" ? "numeric" : undefined}
+                    autoComplete="off"
+                    placeholder={conv.step === "phone" ? "Or type the number" : conv.step === "medicine" ? "Or type what was said" : "Or type your answer"}
+                    className="native min-h-12 min-w-0 flex-1 rounded-full border border-ink/20 bg-white px-5 text-[1rem] placeholder:text-muted/70"
+                  />
+                  <Button type="submit" look="dark" disabled={!typed.trim()} className="shrink-0 px-4">
+                    <Icon name="send" size={18} />
+                    <span className="sr-only">Send</span>
+                  </Button>
+                </form>
+              ) : null}
+
+              {conv.step === "final" ? (
+                <button
+                  type="button"
+                  onClick={() => tap({ familyChecked: true }, "I checked it against the prescription")}
+                  className="justify-self-start rounded-2xl px-1 py-1 text-left text-[0.92rem] font-[600] text-muted underline decoration-ink/25 underline-offset-4 hover:text-ink"
+                >
+                  The counter is busy. I checked it against the prescription.
+                </button>
+              ) : null}
+            </fieldset>
+
+            {conv.step === "saved" && saving.status === "saved" ? <SavedLinks patientId={saving.patientId} onAgain={startAgain} /> : null}
+          </section>
+
+          {/* ---------- the plan so far ---------- */}
+          <aside className="min-w-0 lg:sticky lg:top-24">
+            <h2 className="text-[1.02rem] font-[700]">{conv.step === "saved" ? "The saved plan" : "Plan so far"}</h2>
+            <dl className="mt-3 grid gap-x-4 gap-y-1.5 rounded-card border border-line bg-white px-5 py-4 text-[0.93rem] [grid-template-columns:auto_minmax(0,1fr)]">
+              <Row name="Number" value={conv.phone ? <span className="tabular-nums">{spaced(conv.phone)}</span> : null} />
+              <Row name="Patient" value={conv.label ? <span className="native">{conv.label[conv.language ?? ui]}</span> : null} />
+              <Row name="Calls in" value={conv.language ? <span className="native">{getPack(conv.language).nativeName}</span> : null} />
+              <Row name="Calls go to" value={conv.pehchaan || conv.callTo === "helper" ? (conv.callTo === "helper" ? "The person who gives the medicine" : "The patient") : null} />
+              <Row name="Recognised by" value={conv.pehchaan ? CUE_OPTIONS.find((o) => o.kind === conv.pehchaan)?.title : null} />
+            </dl>
+            <div className="mt-3 grid gap-2.5">
+              {conv.medicines.map((medicine, i) => (
+                <MedicineCard
+                  key={`${medicine.cue.kind}:${medicine.cue.value}:${i}`}
+                  med={medicine}
+                  pack={callPack}
+                  index={i}
+                  onRemove={conv.step === "confirmed" || conv.step === "saved" ? undefined : () => apply((s) => counterRemove(s, i))}
+                />
+              ))}
+              {!conv.medicines.length ? <p className="rounded-card border border-dashed border-ink/20 px-5 py-5 text-[0.92rem] text-muted">No medicines yet. Each one is added here after its own read-back is confirmed.</p> : null}
+            </div>
+            <p className="mt-3 text-[0.84rem] text-muted">
+              {conv.step === "saved"
+                ? `Read back and confirmed by ${conv.confirmedBy === "family" ? "the family, against the prescription" : "the medicine giver"}.`
+                : "Nothing is saved until the whole plan has been read back and confirmed."}
+            </p>
+          </aside>
+        </div>
       </div>
     </Shell>
+  );
+}
+
+/* ---------- pieces ---------- */
+
+function LanguageSwitch({ ui, onChange }: { ui: LangCode; onChange: (code: LangCode) => void }) {
+  return (
+    <div role="group" aria-label="Counter language" className="inline-flex rounded-full border border-ink/15 bg-white p-1">
+      {LANGUAGES.map((code) => (
+        <button
+          key={code}
+          type="button"
+          aria-pressed={ui === code}
+          onClick={() => onChange(code)}
+          className={`native min-h-9 rounded-full px-3.5 text-[0.9rem] font-[640] transition-colors ${ui === code ? "bg-teal text-white" : "text-ink/70 hover:text-ink"}`}
+        >
+          {getPack(code).nativeName}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function StartScreen({ ui, onLanguage, onStart }: { ui: LangCode; onLanguage: (code: LangCode) => void; onStart: () => void }) {
+  const canListen = engines().listen !== "none";
+  return (
+    <Shell>
+      <section className="max-w-[42rem]">
+        <p className="text-[0.86rem] font-[680] tracking-[0.08em] text-teal uppercase">Once a month · at the medicine counter</p>
+        <h1 className="mt-3 text-[clamp(2rem,1.4rem+2.8vw,3.2rem)] leading-[1.05] font-[780] tracking-[-0.03em]">Record the plan by voice</h1>
+        <p className="mt-4 text-[clamp(1.05rem,1rem+0.3vw,1.2rem)] leading-relaxed text-muted">
+          Hold this phone at the counter. The medicine giver explains each medicine aloud, as they already do. The page reads everything back, and saves only after "sahi hai".
+        </p>
+
+        <ol className="mt-7 grid gap-2.5">
+          {[
+            ["The patient", "Their mobile number, their language, and how they tell medicines apart."],
+            ["Each medicine", "The medicine giver says when and how much. You mark the strip. It is read back."],
+            ["The whole plan", "Read back once more. It is saved only when the medicine giver says it is right."],
+          ].map(([title, body], i) => (
+            <li key={title} className="flex gap-3.5 rounded-card border border-line bg-white px-5 py-4">
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-teal-soft text-[0.95rem] font-[740] text-teal-deep">{i + 1}</span>
+              <p className="text-[0.98rem] leading-relaxed text-muted">
+                <span className="font-[680] text-ink">{title}.</span> {body}
+              </p>
+            </li>
+          ))}
+        </ol>
+
+        <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="text-[0.95rem] font-[620]">The page speaks to you in</span>
+          <LanguageSwitch ui={ui} onChange={onLanguage} />
+        </div>
+        <p className="mt-1.5 text-[0.86rem] text-muted">The patient's own language, for the calls, is asked later.</p>
+
+        <Button onClick={onStart} className="mt-7 min-h-16 px-9 text-[1.15rem]">
+          <Icon name="mic" size={23} /> Start
+        </Button>
+        <p className="mt-3 text-[0.88rem] text-muted">
+          {canListen
+            ? "Your browser will ask to use the microphone. Every question can also be answered by tapping or typing."
+            : "This browser cannot listen. Use Chrome for voice, or answer every question by tapping or typing."}
+        </p>
+      </section>
+    </Shell>
+  );
+}
+
+function Hint({ children }: { children: ReactNode }) {
+  return <p className="text-[0.9rem] leading-relaxed text-muted">{children}</p>;
+}
+
+function Row({ name, value }: { name: string; value: ReactNode }) {
+  return (
+    <>
+      <dt className="text-muted">{name}</dt>
+      <dd className={`min-w-0 break-words font-[620] ${value ? "" : "text-muted/50"}`}>{value ?? "…"}</dd>
+    </>
+  );
+}
+
+/** What the page made of the medicine giver's words, shown before anyone is asked to confirm. */
+function Understood({ parsed }: { parsed: ParsedDose }) {
+  const slots = SLOTS.filter((slot) => parsed.doses[slot] > 0);
+  const pill = "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.84rem] font-[620]";
+  return (
+    <div className="rounded-2xl border border-line bg-white px-4 py-3">
+      <p className="text-[0.76rem] font-[680] tracking-[0.07em] text-muted uppercase">Understood so far</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {slots.map((slot) => (
+          <span key={slot} className={`${pill} bg-teal-soft text-teal-deep`}>
+            {slotLabel(slot)} <span className="font-[760]">{qty(parsed.doses[slot])}</span>
+          </span>
+        ))}
+        {!slots.length ? <span className={`${pill} bg-amber-soft text-amber`}>{parsed.each ? `${qty(parsed.each)} each time · ` : ""}time of day not said</span> : null}
+        {parsed.food !== "any" ? <span className={`${pill} bg-paper text-ink/80`}>{parsed.food === "after" ? "After food" : "Before food"}</span> : null}
+        <span className={`${pill} bg-paper text-ink/80`}>{parsed.days === null ? `${DEFAULT_DAYS} days (not said)` : `${parsed.days} days`}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Marking the strip, or describing the tablet, in the way the family chose. */
+function MarkStep({
+  conv,
+  draft,
+  pack,
+  callPack,
+  onAnswer,
+}: {
+  conv: CounterState;
+  draft: NonNullable<CounterState["draft"]>;
+  pack: Pack;
+  callPack: Pack;
+  onAnswer: (answer: CounterAnswer, shown: string) => void;
+}) {
+  const slots = SLOTS.filter((slot) => draft.parsed.doses[slot] > 0);
+  const used = (cue: Cue) => clashes(cue, conv.medicines);
+  // The words are spoken on the call exactly as given, so they should be in the patient's language.
+  const otherLanguage = callPack.code !== pack.code ? ` The calls are in ${callPack.name}, so say it in ${callPack.name}.` : "";
+
+  if (draft.kind === "colour")
+    return (
+      <div className="grid grid-cols-4 gap-2">
+        {COLOURS.map((colour) => {
+          const word = pack.hear.colours[colour][0];
+          return (
+            <button
+              key={colour}
+              type="button"
+              onClick={() => onAnswer({ colour }, word)}
+              className="flex flex-col items-center gap-1 rounded-2xl border border-ink/15 bg-white px-1 py-2.5 transition-colors hover:border-teal"
+            >
+              <span className="size-9 rounded-full border-2" style={{ background: COLOUR_HEX[colour], borderColor: colour === "white" ? "#9aa1ab" : "#fff", boxShadow: "0 0 0 1px #c9ced6" }} />
+              <span className="native text-[0.9rem] leading-tight font-[620]">{word}</span>
+              <span className="text-[0.72rem] leading-none text-muted">{used({ kind: "colour", value: colour }) ? "used" : pack.code === "en" ? " " : colour}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+
+  if (draft.kind === "purpose")
+    return (
+      <>
+        <div className="flex flex-wrap gap-2">
+          {PURPOSES.map((purpose) => {
+            const cue: Cue = { kind: "purpose", value: purpose };
+            return (
+              <Chip key={purpose} onClick={() => onAnswer({ purpose }, pack.cue(cue, "name"))} className={used(cue) ? "opacity-55" : ""}>
+                <span className="native">{pack.cue(cue, "name")}</span>
+                {used(cue) ? <span className="text-[0.78rem] font-[520] text-muted">used</span> : null}
+              </Chip>
+            );
+          })}
+        </div>
+        <Hint>Two medicines for the same thing need different words. Other words work too: the call says them as you do.{otherLanguage}</Hint>
+      </>
+    );
+
+  if (draft.kind === "look") return <Hint>Use the words the patient would use. The call says them exactly as you do, so keep them short.{otherLanguage}</Hint>;
+
+  // pen lines, rubber bands or a box: the page has said what to do, and waits for "ho gaya"
+  if (!draft.cue) return null;
+  const swapped = conv.pehchaan === "box" && draft.kind === "lines";
+  return (
+    <div className="flex items-center gap-4 rounded-2xl border border-line bg-white px-4 py-3">
+      <div className="flex shrink-0 gap-1">
+        {draft.kind === "box" ? slots.map((slot) => <CueMark key={slot} cue={draft.cue!} slot={slot} size={72} />) : <CueMark cue={draft.cue} size={88} />}
+      </div>
+      <p className="min-w-0 text-[0.9rem] leading-relaxed text-muted">
+        {swapped
+          ? "This strip has a different number of tablets from the others in its box, so a call could not say one number for the whole box. It gets pen lines instead."
+          : draft.kind === "lines"
+            ? "Use a black or blue pen, never red. A printed red line already means “prescription only”."
+            : draft.kind === "bands"
+              ? "Rubber bands can be counted by touch, for a patient who does not see well."
+              : "Every strip in a box has the same number of tablets at that time, so the call can say one number for the whole box."}
+      </p>
+    </div>
+  );
+}
+
+function SavingCard({ saving, onRetry, onChange }: { saving: Saving; onRetry: () => void; onChange: () => void }) {
+  if (saving.status === "failed")
+    return (
+      <div role="alert" className="animate-rise rounded-card border border-danger/30 bg-danger-soft px-5 py-4">
+        <p className="flex items-center gap-2 text-[1.05rem] font-[680] text-danger">
+          <Icon name="alert" size={19} /> The plan was not saved
+        </p>
+        <p className="mt-1.5 text-[0.98rem] text-ink/85">{saving.message}</p>
+        <p className="mt-1 text-[0.88rem] text-muted">Nothing you entered is lost.</p>
+        <div className="mt-3.5 flex flex-wrap gap-2">
+          <Button onClick={onRetry} look="dark">
+            <Icon name="refresh" size={17} /> Try again
+          </Button>
+          <Button onClick={onChange} look="outline">
+            Change the plan
+          </Button>
+        </div>
+      </div>
+    );
+  return (
+    <div className="animate-rise rounded-card border border-line bg-white px-5 py-4">
+      <p className="text-[1.12rem] font-[640]">Saving the plan…</p>
+      <p className="mt-1 text-[0.9rem] text-muted">It was read back and confirmed.</p>
+    </div>
+  );
+}
+
+function SavedLinks({ patientId, onAgain }: { patientId: string; onAgain: () => void }) {
+  const door = "group flex items-center gap-4 rounded-card border border-line bg-white px-5 py-5 transition-colors hover:border-teal";
+  return (
+    <div className="mt-4 grid gap-3">
+      <Link to={`/phone/${patientId}`} className={door}>
+        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-teal text-white">
+          <Icon name="call" size={24} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[1.15rem] leading-tight font-[700]">Open the patient's phone</span>
+          <span className="mt-0.5 block text-[0.92rem] text-muted">The practice call is ringing there now.</span>
+        </span>
+        <Icon name="arrow" className="shrink-0 text-teal-deep transition-transform group-hover:translate-x-1" />
+      </Link>
+      <Link to={`/family/${patientId}`} className={door}>
+        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-teal-soft text-teal-deep">
+          <Icon name="family" size={24} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[1.15rem] leading-tight font-[700]">Open the family view</span>
+          <span className="mt-0.5 block text-[0.92rem] text-muted">Today's doses, alerts and the supply.</span>
+        </span>
+        <Icon name="arrow" className="shrink-0 text-teal-deep transition-transform group-hover:translate-x-1" />
+      </Link>
+      <Button onClick={onAgain} look="ghost" className="justify-self-start">
+        Record another plan
+      </Button>
+    </div>
   );
 }

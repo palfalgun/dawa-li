@@ -1,4 +1,4 @@
-import { COLOURS, PURPOSES, type Colour, type Cue, type CueKind, type Medicine, type Purpose } from "./types";
+import { COLOURS, PURPOSES, SLOTS, type Colour, type Cue, type CueKind, type Medicine, type Purpose, type Slot } from "./types";
 import type { Pack } from "./packs/types";
 import { findKey, norm } from "./text";
 
@@ -35,6 +35,26 @@ export function clashes(cue: Cue, existing: Array<Pick<Medicine, "cue">>): boole
   if (cue.kind === "box") return false;
   const key = cueKey(cue);
   return existing.some((m) => cueKey(m.cue) === key);
+}
+
+/**
+ * True when a call in this language would name the medicine in the same words as one already
+ * in the plan. "sugar" and "शुगर" are written differently, but he hears "sugar ki goli" twice.
+ */
+export function soundsTheSame(cue: Cue, existing: Array<Pick<Medicine, "cue">>, pack: Pack): boolean {
+  if (cue.kind === "box") return false;
+  const name = norm(pack.cue(cue, "name"));
+  return existing.some((m) => m.cue.kind !== "box" && norm(pack.cue(m.cue, "name")) === name);
+}
+
+/**
+ * True when a strip with these doses can go in the boxes. The call says one number for a
+ * whole box ("subah wale dibbe ke har patte se ek goli"), so at each time of day a strip
+ * must have the same number of tablets as the strips already in that box.
+ */
+export function fitsBox(doses: Record<Slot, number>, existing: Array<Pick<Medicine, "cue" | "doses">>): boolean {
+  const boxed = existing.filter((m) => m.cue.kind === "box");
+  return SLOTS.every((slot) => !doses[slot] || boxed.every((m) => !m.doses[slot] || m.doses[slot] === doses[slot]));
 }
 
 /** The next free number of lines or rubber bands. */

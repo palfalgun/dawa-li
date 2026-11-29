@@ -24,7 +24,10 @@ Read `CONTEXT.md` before doing anything. It is the single source of truth for th
    `docker compose up --build` and no `.env` file.
 8. **This repo is public.** Never commit `.env`, a key, a real person's phone number, or
    anything about a real patient.
-9. **Commits.** The author is `falgunPal`, never Claude. Before your first commit in a new
-   clone run `git config user.name "falgunPal"` and
-   `git config user.email "falgunPal@users.noreply.github.com"`. Write a one-line commit
-   message: no body, no "Co-Authored-By" line, no session link.
+9. **Commits.** Each person commits under their own GitHub name, never as Claude:
+   `falgunPal` on the calls track, `adi-ray` on the counter and family track. If the person
+   has not said who they are, ask. Before your first commit in a new clone run
+   `git config user.name` and `git config user.email` with their name and their GitHub
+   no-reply address: `falgunPal` and `falgunPal@users.noreply.github.com`, or `adi-ray`
+   and `96347576+adi-ray@users.noreply.github.com`. Write a one-line commit message: no
+   body, no "Co-Authored-By" line, no session link.
