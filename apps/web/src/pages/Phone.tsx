@@ -16,7 +16,7 @@ import {
   type Spoken,
 } from "@dawa/core";
 import { ApiError, api } from "../api";
-import { Button, Chip, Icon, Said, Shell, slotLabel, useConfig } from "../components/ui";
+import { Button, Chip, Icon, Said, Shell, slotLabel, useConfig, useDialog } from "../components/ui";
 import { engines, listen, ringtone, speak, stopSpeaking } from "../voice/speech";
 
 /*
@@ -180,6 +180,7 @@ export function Phone() {
 function PatientPhone({ id }: { id: string }) {
   const { config } = useConfig();
   const navigate = useNavigate();
+  const dialog = useDialog();
 
   const [view, setView] = useState<PatientView | null>(null);
   const [gone, setGone] = useState(false);
@@ -509,7 +510,11 @@ function PatientPhone({ id }: { id: string }) {
     try {
       // Reset wipes every plan, not only the sample one. Ask first when there is one to lose.
       const recorded = (await api.patients()).filter((p) => p.id !== SAMPLE).length;
-      if (recorded && !window.confirm(`Reset the demo? This also removes the ${recorded === 1 ? "plan" : `${recorded} plans`} recorded at the counter.`)) return;
+      if (recorded) {
+        const lost = recorded === 1 ? "the plan" : `the ${recorded} plans`;
+        const sure = await dialog.confirm({ title: "Reset the demo?", body: `This also removes ${lost} recorded at the counter.`, confirm: "Reset demo", danger: true });
+        if (!sure) return;
+      }
       drop();
       await api.reset();
       if (!sample) return void navigate(`/phone/${SAMPLE}`);
@@ -805,6 +810,7 @@ function PatientPhone({ id }: { id: string }) {
           </div>
         </aside>
       </div>
+      {dialog.element}
     </Shell>
   );
 }
