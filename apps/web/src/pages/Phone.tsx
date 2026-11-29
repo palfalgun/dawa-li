@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   RULES,
@@ -845,40 +845,114 @@ const KEYS: Array<[string, string]> = [
   ["#", ""],
 ];
 
-/** A plain keypad phone. Only the green and red keys do anything; the number pad is a drawing. */
+/** The hand that holds the phone: one skin tone, its shade between the fingers, and the nails. */
+const SKIN = "#c68d64";
+const SKIN_SHADE = "#a9724c";
+const NAIL = "#ecccb4";
+
+/** The four fingers that come round the phone's right edge, from the first finger down to the little one. */
+const FINGERS = [
+  { x: 222, y: 205, w: 38, h: 33 },
+  { x: 220, y: 241, w: 41, h: 34 },
+  { x: 222, y: 278, w: 38, h: 33 },
+  { x: 226, y: 313, w: 31, h: 29 },
+];
+
+/**
+ * The kind of phone the patient owns: a small keypad phone, held in a hand. Only the green
+ * and red keys do anything. The number pad and the hand are a drawing.
+ */
 function Handset({ time, status, ringing, lit, onGreen, onRed }: { time: string; status: string; ringing: boolean; lit: boolean; onGreen?: () => void; onRed?: () => void }) {
+  const fade = useId();
+  // Both drawings share one frame, 280 by 452, so the hand lines up with the phone between them.
+  const layer = "pointer-events-none absolute inset-0 size-full";
   return (
-    <div className={`w-[15.5rem] rounded-[2.3rem] bg-ink p-3.5 pb-5 shadow-[0_18px_40px_-18px_rgba(21,24,28,0.6)] select-none ${ringing ? "animate-ring" : ""}`}>
-      <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-white/15" />
-      <div role="status" className={`rounded-xl px-3 py-4 text-center text-[#12261f] transition-colors duration-300 ${lit ? "bg-[#d9f2e6]" : "bg-[#c3cfc0]"}`}>
-        <p className="text-[1.75rem] leading-none font-[720] tracking-[-0.02em]">{time}</p>
-        <p className="mt-2 text-[0.84rem] leading-tight font-[640]">{status}</p>
-      </div>
-      <div className="mt-3.5 flex items-center justify-between px-1.5">
-        <button
-          type="button"
-          aria-label="Answer the call"
-          onClick={onGreen}
-          disabled={!onGreen}
-          className={`grid size-12 place-items-center rounded-full bg-ok text-white transition-opacity disabled:opacity-35 ${ringing ? "animate-listen" : ""}`}
-        >
-          <Icon name="call" size={21} />
-        </button>
-        <span aria-hidden="true" className="grid size-12 place-items-center rounded-full border-[3px] border-white/15">
-          <span className="size-4 rounded-full bg-white/15" />
-        </span>
-        <button type="button" aria-label="End the call" onClick={onRed} disabled={!onRed} className="grid size-12 place-items-center rounded-full bg-danger text-white transition-opacity disabled:opacity-35">
-          <Icon name="call" size={21} className="rotate-[135deg]" />
-        </button>
-      </div>
-      <div aria-hidden="true" className="mt-4 grid grid-cols-3 gap-1.5">
-        {KEYS.map(([digit, letters]) => (
-          <span key={digit} className="flex h-9 items-baseline justify-center gap-1 rounded-[0.6rem] bg-white/8 pt-1.5 text-white/85">
-            <span className="text-[1rem] font-[650]">{digit}</span>
-            {letters ? <span className="text-[0.56rem] tracking-[0.08em] text-white/45 uppercase">{letters}</span> : null}
+    <div className={`relative h-[28.25rem] w-[17.5rem] select-none ${ringing ? "animate-ring" : ""}`}>
+      {/* behind the phone: the palm, and the wrist fading out at the bottom */}
+      <svg aria-hidden="true" viewBox="0 0 280 452" className={layer}>
+        <defs>
+          <linearGradient id={`${fade}-g`} gradientUnits="userSpaceOnUse" x1="0" y1="400" x2="0" y2="452">
+            <stop offset="0" stopColor="#fff" />
+            <stop offset="1" stopColor="#000" />
+          </linearGradient>
+          <mask id={`${fade}-m`}>
+            <rect width="280" height="452" fill={`url(#${fade}-g)`} />
+          </mask>
+        </defs>
+        <g mask={`url(#${fade}-m)`}>
+          <path d="M62,452 C58,428 30,414 18,388 C4,362 2,326 12,300 C18,286 30,280 44,282 L70,282 L70,340 L250,338 C258,366 252,394 238,414 C226,432 216,442 214,452 Z" fill={SKIN} />
+          {/* the shade between the fingers, where they leave the phone's edge */}
+          <rect x="233" y="210" width="23" height="126" rx="10" fill={SKIN_SHADE} />
+        </g>
+      </svg>
+
+      <div className="absolute top-0 left-[2.875rem] h-[24.5rem] w-[11.75rem] rounded-[2.75rem_2.75rem_3rem_3rem] bg-[#1b2536] shadow-[0_18px_40px_-16px_rgba(21,24,28,0.65),inset_0_2px_0_rgba(255,255,255,0.12),inset_0_-4px_0_rgba(0,0,0,0.35)]">
+        {/* the silver plate round the screen, with the earpiece at its top */}
+        <div className="absolute inset-x-[0.625rem] top-3 rounded-[2.1rem_2.1rem_1.1rem_1.1rem] bg-linear-to-b from-[#e6e9ed] to-[#b9bfc8] px-2.5 pt-2.5 pb-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
+          <div aria-hidden="true" className="mx-auto mb-2 flex w-fit gap-1">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span key={i} className="size-1 rounded-full bg-[#1b2536]/55" />
+            ))}
+          </div>
+          <div
+            role="status"
+            className={`grid h-[5.9rem] place-content-center rounded-[0.6rem] border-[3px] border-[#2b3445] px-1.5 text-center text-[#12261f] transition-colors duration-300 ${lit ? "bg-[#d9f2e6]" : "bg-[#c3cfc0]"}`}
+          >
+            <p className="text-[1.5rem] leading-none font-[720] tracking-[-0.02em] tabular-nums">{time}</p>
+            <p className="mt-1.5 text-[0.78rem] leading-tight font-[640]">{status}</p>
+          </div>
+        </div>
+
+        {/* green to answer, red to end, and a key between them that is only drawn */}
+        <div className="absolute inset-x-5 top-[10.25rem] flex items-center justify-between">
+          <button
+            type="button"
+            aria-label="Answer the call"
+            onClick={onGreen}
+            disabled={!onGreen}
+            className={`grid h-11 w-12 place-items-center rounded-full bg-ok text-white shadow-[0_2px_0_rgba(0,0,0,0.35)] transition-opacity disabled:opacity-40 ${ringing ? "animate-listen" : ""}`}
+          >
+            <Icon name="call" size={20} />
+          </button>
+          <span aria-hidden="true" className="grid h-[2.1rem] w-10 place-items-center rounded-full bg-linear-to-b from-[#eef0f3] to-[#c3c9d1] shadow-[0_2px_0_rgba(0,0,0,0.35)]">
+            <span className="h-1 w-3.5 rounded-full bg-[#1b2536]/60" />
           </span>
-        ))}
+          <button
+            type="button"
+            aria-label="End the call"
+            onClick={onRed}
+            disabled={!onRed}
+            className="grid h-11 w-12 place-items-center rounded-full bg-danger text-white shadow-[0_2px_0_rgba(0,0,0,0.35)] transition-opacity disabled:opacity-40"
+          >
+            <Icon name="call" size={20} className="rotate-[135deg]" />
+          </button>
+        </div>
+
+        {/* the number pad: silver keys, the middle column a little lower, as on the old phones */}
+        <div aria-hidden="true" className="absolute inset-x-5 top-[13.6rem] grid grid-cols-3 gap-x-1.5 gap-y-[0.45rem]">
+          {KEYS.map(([digit, letters], i) => (
+            <span
+              key={digit}
+              className={`flex h-[2.1rem] items-baseline justify-center gap-0.5 rounded-full bg-linear-to-b from-[#f1f3f5] to-[#c3c9d1] pt-[0.4rem] text-[#1b2536] shadow-[0_2px_0_rgba(0,0,0,0.35)] ${i % 3 === 1 ? "translate-y-1" : ""}`}
+            >
+              <span className="text-[0.95rem] leading-none font-[720]">{digit}</span>
+              {letters ? <span className="text-[0.5rem] leading-none font-[650] tracking-[0.04em] text-[#1b2536]/55 uppercase">{letters}</span> : null}
+            </span>
+          ))}
+        </div>
       </div>
+
+      {/* in front of the phone's edges: the thumb on the left, four fingertips on the right */}
+      <svg aria-hidden="true" viewBox="0 0 280 452" className={layer}>
+        <path d="M2.3,348.7 L28.7,211.5 A16.5,16.5 0 0 1 61.3,216.5 L45.8,355.3 A22,22 0 0 1 2.3,348.7 Z" fill={SKIN} />
+        <rect x="36" y="206" width="17" height="24" rx="7.5" transform="rotate(8.7 44.5 218)" fill={NAIL} />
+        {FINGERS.map((f) => (
+          <g key={f.y} transform={`rotate(-5 ${f.x + f.w / 2} ${f.y + f.h / 2})`}>
+            <rect x={f.x} y={f.y} width={f.w} height={f.h} rx={f.h / 2} fill={SKIN} />
+            <rect x={f.x + 3} y={f.y + 6} width="12" height={f.h - 12} rx="5.5" fill={NAIL} />
+          </g>
+        ))}
+      </svg>
     </div>
   );
 }
