@@ -33,6 +33,8 @@ export interface ConfigView {
   speech: { sarvam: boolean };
   /** False means real phone calls are off and the on-screen phone is used. */
   calls: { sarvam: boolean };
+  /** True when the counter asks for a PIN before a plan can be recorded (live mode with COUNTER_PIN set). */
+  counter: { pin: boolean };
   languages: Array<{ code: LangCode; name: string; nativeName: string; bcp47: string }>;
   clock: ClockView;
 }
