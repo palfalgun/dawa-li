@@ -153,3 +153,9 @@ npm install
 npm run dev     # server on :8080, pages on :5173
 npm test        # the call logic, in Hindi and English, and the server with no keys
 ```
+
+## Credits
+
+The name that changes on the first page is adapted from "Text Rotate" in
+[Fancy Components](https://github.com/danielpetho/fancy) by Daniel Petho, which is under
+the MIT licence.
