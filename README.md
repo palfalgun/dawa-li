@@ -160,6 +160,7 @@ The name that changes on the first page is adapted from "Text Rotate" in
 [Fancy Components](https://github.com/danielpetho/fancy) by Daniel Petho, which is under
 the MIT licence.
 
-The capsule on the first page drops in and opens the way the capsule does in the
+The capsule on the first page is after the one in the
 [Pestle Pharmacy Hero](https://21st.dev/@kedhareswer/components/pestle-pharmacy-hero) by
-Kedhareswer Naidu, which is under the MIT licence. The drawing is our own.
+Kedhareswer Naidu, which is under the MIT licence. There a capsule drops in and opens; ours
+drops in and closes. The drawing is our own.
