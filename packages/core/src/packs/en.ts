@@ -45,7 +45,7 @@ function cue(c: Cue, form: "name" | "from", slot?: Slot): string {
 }
 
 const tablets = (q: number) =>
-  q === 0.5 ? "half a tablet" : q === 1 ? "one tablet" : q === 1.5 ? "one and a half tablets" : `${COUNT[q] ?? String(q)} tablets`;
+  q === 0.5 ? "half a tablet" : q === 1 ? "one tablet" : q === 1.5 ? "one and a half tablets" : q === 2.5 ? "two and a half tablets" : `${COUNT[q] ?? String(q)} tablets`;
 
 const food = (f: "before" | "after" | "any") => (f === "after" ? "after food" : f === "before" ? "before food" : "");
 
@@ -166,10 +166,11 @@ export const en: Pack = {
       "dizzy", "dizziness", "vomit", "vomiting", "pain", "chest", "fell", "fall", "fallen", "unwell", "sick", "weak", "weakness", "breath", "breathless",
       "faint", "fainted", "sweating", "not feeling well", "feeling bad", "feel bad", "took twice", "taken twice", "took it twice", "taken it twice", "twice", "two times", "took two", "double", "wrong tablet", "wrong medicine", "too many",
     ],
-    confirm: ["that's right", "thats right", "right", "correct", "yes", "yeah", "ok", "okay", "sahi hai", "sahi"],
-    reject: ["wrong", "no", "not right", "incorrect", "galat"],
-    done: ["done", "ok", "okay", "yes", "finished", "ho gaya"],
-    noMore: ["no", "no more", "that's all", "thats all", "nothing else", "done", "bas"],
+    confirm: ["that's right", "thats right", "right", "correct", "yes", "yeah", "ok", "okay", "sahi hai", "sahi", "yep", "yup", "perfect", "all good"],
+    // "not correct", "that isn't right", "not okay" must never count as a yes
+    reject: ["wrong", "no", "not right", "incorrect", "galat", "not", "isn't", "isnt", "nope"],
+    done: ["done", "ok", "okay", "yes", "finished", "ho gaya", "marked", "drawn"],
+    noMore: ["no", "no more", "that's all", "thats all", "nothing else", "done", "bas", "that is all", "that's it", "none"],
     slots: {
       morning: ["morning", "breakfast", "am"],
       afternoon: ["afternoon", "noon", "lunch", "midday"],
@@ -178,7 +179,7 @@ export const en: Pack = {
     // English number words, plus the Hindi ones a medicine giver mixes in.
     numbers: { ...hi.hear.numbers },
     food: {
-      after: ["after food", "after meal", "after meals", "after eating", "after breakfast", "after dinner", "after lunch", "khane ke baad"],
+      after: ["after food", "after meal", "after meals", "after eating", "after breakfast", "after dinner", "after lunch", "khane ke baad", "after a meal"],
       before: ["before food", "before meal", "before meals", "before eating", "empty stomach", "before breakfast", "khali pet"],
     },
     times: ["times", "time", "baar"],
@@ -205,7 +206,7 @@ export const en: Pack = {
       gas: ["gas", "acidity"],
       cholesterol: ["cholesterol"],
       pain: ["pain"],
-      vitamin: ["vitamin", "strength"],
+      vitamin: ["vitamin", "vitamins", "strength"],
     },
     cueKinds: {
       lines: ["line", "lines", "count", "counting"],
@@ -214,7 +215,7 @@ export const en: Pack = {
       box: ["box", "boxes"],
       look: ["look", "looks", "shape", "size", "appearance"],
       purpose: ["purpose", "disease", "illness", "what it is for"],
-      helper: ["someone else", "helper", "wife", "husband", "caregiver", "daughter", "son"],
+      helper: ["someone else", "helper", "wife", "husband", "caregiver", "daughter", "son", "i give"],
     },
     languages: {
       hi: ["hindi"],
