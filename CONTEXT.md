@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 7:24 pm IST (the home page shows how to try the app in a minute; the
-README says where each voice comes from).
+Last updated: 29 Nov 2026, 7:26 pm IST (a one-click deploy file for a live link is in the repo;
+the link itself still needs Falgun's account with the host).
 
 ---
 
@@ -486,6 +486,12 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       patients, the real phone rung on schedule when the calling keys are set, limits on
       the speech routes. Checked in Chrome end to end by typing and dictating, with no
       keys. Not done: hosting it on an `https` address, which needs an account with a host.
+- [ ] **P8 Live link** (optional, a small bonus). `render.yaml` deploys the demo to Render's
+      free plan in demo mode with no keys: open the link in the README, sign in, confirm.
+      Then set the repository variable `LIVE_URL` to the address, and
+      `.github/workflows/keep-awake.yml` visits it every 10 minutes, because a free service
+      sleeps after 15 minutes without a visit and takes about a minute to wake. Not
+      deployed yet: it needs Falgun's account.
 - [ ] **P6 Wispr Flow** (section 5.8).
       Done 29 Nov: the word lists read the spellings a dictation tool writes, and a
       sentence that carries a dose is never a "sahi hai" (section 9).
@@ -645,9 +651,8 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - Can the later app have Flow built in? Only if Wispr opens its API. Otherwise the
   caretaker needs two apps, ours and Flow. A question for Wispr's people at the finale.
 - Will the organisers give teams Flow API keys for the finale?
-- Where is the live link hosted? Live mode needs an `https` address, and any host that
-  runs a Docker container gives one. On a public link the Sarvam key can be spent by
-  anyone, within the limits in section 6. Demo mode or live mode on that link?
+- The live link: the plan is Render's free plan, in demo mode with no keys (section 8, P8),
+  so nobody can spend a key there. Falgun has not confirmed the host yet.
 - Live mode has no sign-in. Who may record a plan, and how does a family prove a link is
   theirs, before this is used with real patients?
 - The counter page's own final question ("... sab sahi hai?") still counts as a yes if a
