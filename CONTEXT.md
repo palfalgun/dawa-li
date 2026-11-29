@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 2:38 pm IST (all three pages are on `main`; Sarvam speech tested
-with a real key; Docker start checked by CI; real calls still wait for their own agent).
+Last updated: 29 Nov 2026, 2:47 pm IST (Sarvam listening fixed for Chrome's recordings;
+real calls still wait for their own agent).
 
 ---
 
@@ -218,7 +218,7 @@ apps/server/        Hono server, bundled into one file
   src/engine.ts       runs calls and the schedule; real calls through Sarvam
   src/sarvam.ts       everything that talks to Sarvam
   src/app.ts          the HTTP API, and serving the built pages
-  test/api.test.ts    16 tests: a morning dose end to end with no keys; real calls with Sarvam stubbed
+  test/api.test.ts    17 tests: a morning dose end to end with no keys; real calls and listening with Sarvam stubbed
 apps/web/           React, Vite, Tailwind 4
   src/pages/          Home, Counter, Family, Phone (all built)
   src/components/ui.tsx   Shell, Button, Chip, Said, MicButton, CueMark, MedicineCard
@@ -334,7 +334,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 ### Done
 
 - [x] Brain: parser, answer sorter, call flow, practice call, Hindi and English packs. 102 tests.
-- [x] Server: storage, demo clock, schedule, retries, alerts, API. 16 tests with no keys.
+- [x] Server: storage, demo clock, schedule, retries, alerts, API. 17 tests with no keys.
 - [x] Sarvam connectors: speech and real calls (untested).
 - [x] Web: design, shared components, speech module, home page.
 - [x] Docker: `Dockerfile`, `docker-compose.yml`, `.env.example`. The bundle runs alone.
@@ -352,8 +352,10 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       Tested 29 Nov with a real key. Speaking works (about 2 s for the morning reminder,
       then instant from the cache). Listening works on that audio in under a second:
       "abhi nahi" and "chakkar aa raha hai" came back word for word and sorted correctly.
-      **Still to check in Chrome:** a real voice through the laptop microphone (the
-      browser sends WebM, the test sent WAV), and how the voice sounds.
+      Then run through the phone page in Chrome with spoken answers fed in as the
+      microphone: "haan", "abhi nahi" and "chakkar aa raha hai" were heard and sorted as
+      yes, later and unwell. That run found and fixed a bug (section 9).
+      **Still to check by ear:** a real voice in a real room, and how the voice sounds.
 - [ ] **P3 Real call:** set up the agent (section 7), ring one real keypad phone.
       Ready and waiting for the agent keys: the server refuses a real call to the sample
       patient, the phone page has a "Ring the real phone" switch, and tests cover a real
@@ -394,6 +396,9 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **29 Nov** The server sends a recording to Sarvam as plain `audio/webm`. Chrome labels
+  it `audio/webm;codecs=opus`, which Sarvam refuses, so with the speech key set every
+  spoken answer was heard as silence.
 - **28 Nov** A real call never goes to the sample patient. His number is made up and may
   be a stranger's, so the server refuses it, keys or no keys.
 - **28 Nov** Real calls are dose calls only. The practice call stays on the on-screen
@@ -489,7 +494,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 ```bash
 npm install          # once
 npm run dev          # server on :8080 and pages on :5173, both reloading
-npm test             # 193 tests
+npm test             # 194 tests
 npm run typecheck
 npm run build        # dist/server.mjs and dist/public
 npm start            # run the build on :8080
