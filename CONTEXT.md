@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 2:47 pm IST (Sarvam listening fixed for Chrome's recordings;
-real calls still wait for their own agent).
+Last updated: 29 Nov 2026, 4:44 pm IST (how Wispr Flow fits, section 5.8; the counter's word
+lists and its "sahi hai" rule hardened for dictated text).
 
 ---
 
@@ -32,6 +32,8 @@ only a keypad phone. It also works on a smartphone, because the reminder is an o
 ## 2. The hackathon
 
 Scaler × Wispr Flow, "India Runs on Voice", Healthcare track. This repo is our Round 2 build.
+The official page is <https://hackos.scaler.com/wispr/>; its dashboard has the Round 2 brief
+and the build rules.
 
 | What we submit | Rule |
 | --- | --- |
@@ -41,7 +43,13 @@ Scaler × Wispr Flow, "India Runs on Voice", Healthcare track. This repo is our 
 | Live link | Optional, a small bonus. |
 
 - The product must be **voice-first**: end users give it input by voice.
-- **Deadline: 30 Nov 2026.** One submission per team, final once verified.
+- **Deadline: 30 Nov 2026, 11:59 pm IST** (the dashboard; the landing page still says
+  29 Nov, so trust the logged-in dashboard). One submission per team, final once verified.
+  Results on 2 Dec.
+- **Wispr Flow** is the sponsor. The organisers ask for a voice-first product that is
+  "built hands-free with Wispr Flow": we dictate to our coding tools while building. They
+  do not ask for Flow inside the product, and no scoring weights for Round 2 are
+  published. Round 3 is judged in front of Wispr's leadership. Section 5.8 says how we use it.
 - Round 3 (finale, 13 Dec) continues the same idea.
 - **Our own schedule:** all code on 28 Nov. Test that night and on the morning of 29 Nov.
   Record and upload the video on 29 Nov. Deck and submission by the evening of 30 Nov.
@@ -194,6 +202,50 @@ The product never:
 6. Pretends to be a person.
 7. Saves a plan that was not read back and confirmed.
 
+### 5.8 Wispr Flow at the counter
+
+Wispr Flow is a dictation app: it types what you say into whichever text box has the
+cursor. What we learned on 29 Nov (the sources are in Falgun's research folder, outside
+this repo):
+
+- **Its API is closed.** Wispr's live API docs say "We currently aren't offering the API
+  service. We have an exclusive set of partners that we work with and aren't taking new
+  partnerships at the moment." Nothing offers hackathon teams a key, so our server cannot
+  call Flow.
+- **The app needs no key.** It runs on Android 13 or newer, iPhone (iOS 18.3 or newer), Mac
+  and Windows. There is no Linux app. Both track winners of Wispr's "No Hands" hackathon
+  (October 2026) made Flow the voice input of their product this way.
+- **How the app behaves** (from Wispr's help pages; nobody on the team has tried it on a
+  device yet):
+  - The words arrive in one piece after the person stops speaking. Nothing presses Send.
+  - On Android the Flow bubble is hidden in phone-number and numeric boxes, and the iPhone
+    keyboard switches away in them. A box for dictation must be a plain text box.
+  - "Hinglish" has to be chosen by hand in Flow and comes out in Latin letters ("subah ek
+    goli"). "Hindi" comes out in Hindi script. Android has no auto-detect.
+  - Flow rewrites what was said: it drops fillers and self-corrections, writes numbers as
+    digits and makes lists. On Android this cannot be switched off.
+  - It is free with a weekly word limit. Pro in India is ₹400 a month, or ₹320 a month
+    billed yearly.
+
+**How we use it**
+
+1. We build by voice with Flow where we can, and the README, the video and the deck say
+   truthfully how.
+2. At the counter the Flow app is one more way to speak. The person puts the cursor in the
+   page's text box and dictates; the page turns the words into doses, reads them back and
+   waits for "sahi hai", exactly as with its own microphone. Nothing depends on Flow: the
+   browser's listening, Sarvam and tapping all stay.
+3. Flow is used only where a person hears a read-back (safety rule 3). It is never used for
+   the patient's answer on a call.
+4. The deck lists Flow as a third-party service with its risks: the app must be on the
+   device, the free plan has a weekly limit, the API is closed, it rewrites speech, and
+   its "improve the model" setting is on by default.
+
+**How ready the counter is for Flow's text.** We ran the parser on 1,016 sentences written
+the way Flow is documented to write them (simulated; not Flow's real output). It read 628
+correctly before 29 Nov, 698 after the word-list fixes of 29 Nov, and 819 with the parser
+patch that waits for the Counter track (section 8, C7).
+
 ## 6. How it is built
 
 One TypeScript project. One Docker container on one port. No database to install.
@@ -211,7 +263,7 @@ packages/core/      the brain: plain functions, no network, no browser. Shared b
   src/callFlow.ts     the reminder and practice calls          (begin, onHeard, judge, callScript)
   src/counterFlow.ts  the conversation at the counter          (counterStart, counterAnswer, counterPlan)
   src/schedule.ts     dates, supply, tablets left
-  test/               177 tests: sentences in Hindi and English, call paths, the counter conversation
+  test/               179 tests: sentences in Hindi and English, call paths, the counter conversation
 apps/server/        Hono server, bundled into one file
   src/config.ts       settings from environment variables, all optional
   src/store.ts        data in one JSON file, the clock, the sample patient
@@ -369,6 +421,13 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       once by hand on a laptop with Docker, opening the pages in Chrome.
 - [ ] **P5** README, the 3-minute video, the pitch deck.
       README: a three-minute walkthrough and a keys table added 29 Nov. Video and deck open.
+- [ ] **P6 Wispr Flow** (section 5.8).
+      Done 29 Nov: the word lists read the spellings a dictation tool writes, and a
+      sentence that carries a dose is never a "sahi hai" (section 9).
+      Still to do: try Flow on a real phone against the counter page, ten sentences in
+      Hinglish mode and ten in Hindi mode, and write down exactly what Flow writes. Say in
+      the README, video and deck how we used Flow. Ask the organisers whether teams can
+      get Flow API keys for the finale.
 
 ### Counter and family track (teammate)
 
@@ -387,6 +446,26 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       Alerts, today's doses with "said yes", `MedicineCard`, `tabletsLeft`, supply, call log.
 - [ ] **C6 (if time)** Marathi: copy `packs/hi.ts` to `mr.ts`, translate with a native
       speaker, add it to `packs/index.ts` and `LangCode`.
+- [ ] **C7 Parser fixes for dictated text** (`parse.ts`, `counterFlow.ts`). Found 29 Nov by
+      running the real parser on Flow-style text. Wrong today, and read back as if right:
+      "raat ko 1/2 goli", "0.5 goli" and "1.5 goli" give one tablet; "Glimepiride 2, subah
+      ek goli" gives two tablets; "Dopahar 2 baje ek goli" gives two; "2. Raat ko ek goli"
+      (a list number) gives two; "Subah 1, dopahar 0, raat 1" gives 1-1-1; "khane se aadha
+      ghanta pehle" gives half a tablet. A patch that fixes these is written and checked:
+      all 196 tests pass with it, and on the 1,016 sentences wrong answers fall from 88 to
+      21. Falgun has it as `counter-parser-fixes.patch` (`git apply` on `main`).
+- [ ] **C8 A box Flow can dictate into** (`Counter.tsx`). The typed box already takes
+      Flow's text one medicine at a time. To make it good: a plain box of several lines at
+      the medicine step; no `inputMode="numeric"` where Flow should work (the phone-number
+      step has it, so Flow hides there); act when the text lands, or show a clear button,
+      because nothing presses Send on a phone; show the words that were heard. Also: typed
+      text has no turn guard, so words dictated for one step can land on the next.
+- [ ] **C9 A whole prescription in one go** (`parse.ts`, `counterFlow.ts`, `Counter.tsx`).
+      Today three medicines dictated together become one wrong medicine with a plausible
+      read-back. Split at sentence ends and at "pehli, doosri, first, second", keep the
+      pieces in a queue, and mark, read back and confirm each one as today. Refuse to
+      blend: one piece with two food instructions, two purposes, or the same time of day
+      twice is "not understood".
 
 ### Later
 
@@ -396,6 +475,17 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **29 Nov** Wispr Flow comes into the product as the Flow app dictating into the counter
+  page, not through its API, which is closed to new users. We also build by voice with
+  it. Section 5.8 has the facts and the plan.
+- **29 Nov** At the counter, words that carry a medicine instruction (a time of day, a
+  tablet, "1-0-1") are never a "sahi hai". "Theek hai, agli dawa subah ek goli" used to
+  confirm the plan, and so did the page's own read-back when a microphone heard it. A
+  "no" still wins over everything (`confirms` in `classify.ts`).
+- **29 Nov** The word lists take the spellings a dictation tool writes: "subha", "sham",
+  "khaane ke baad", "thik hai", and English words in Hindi script. "saath" no longer
+  means sixty, because "khane ke saath" was read as sixty days of tablets. "ढाई" is two
+  and a half tablets.
 - **29 Nov** The server sends a recording to Sarvam as plain `audio/webm`. Chrome labels
   it `audio/webm;codecs=opus`, which Sarvam refuses, so with the speech key set every
   spoken answer was heard as silence.
@@ -454,8 +544,18 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
   after its last word. Is that enough on a real laptop? Should "li" alone count as yes?
   Shown for real on 29 Nov: Sarvam heard the spoken morning reminder back as "... dawa
   li", and the sorter read that as yes.
-- Does the Round 2 page say how builds are scored?
-- Can the second team member still be added? Round 1 said the team locks at first submission.
+- Round 2 scoring: no weights are published (checked 29 Nov). The dashboard says both
+  "Final score = 90% build + 10% R1 score" and "Round 1 is not scored and has no effect on
+  your Round 2 score". Which is in force?
+- Team changes: the dashboard's text says teams were locked when Round 2 started on
+  27 Nov. The logged-in dashboard is the final word.
+- What does Flow really write for "BD", "1-0-1", "ek shunya ek" and "aadhi goli", in
+  Hinglish mode and in Hindi mode? Our test sentences are simulated (section 5.8).
+- Which device runs Flow for the demo? There is no Linux app, and Falgun's laptop is Linux.
+- Will the organisers give teams Flow API keys for the finale?
+- The counter page's own final question ("... sab sahi hai?") still counts as a yes if a
+  microphone hears it. The phone page waits a third of a second before it listens; the
+  counter page does not.
 - How long does Sarvam's KYC for a rented number take?
 - A medicine that is not daily is left out with "not understood" and a note on screen.
   Should it get a spoken sentence of its own in the packs? It needs Hindi wording both
@@ -494,7 +594,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 ```bash
 npm install          # once
 npm run dev          # server on :8080 and pages on :5173, both reloading
-npm test             # 194 tests
+npm test             # 196 tests
 npm run typecheck
 npm run build        # dist/server.mjs and dist/public
 npm start            # run the build on :8080
