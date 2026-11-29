@@ -34,7 +34,7 @@ import {
   type Slot,
 } from "@dawa/core";
 import { ApiError, api } from "../api";
-import { Button, Chip, CueMark, Icon, MedicineCard, MicButton, Said, Shell, rememberPatient, slotLabel, useConfig } from "../components/ui";
+import { Button, Chip, CueMark, Icon, MedicineCard, MicButton, Said, Shell, rememberPatient, slotLabel, useConfig, useDialog } from "../components/ui";
 import { engines, listen, speak, stopSpeaking } from "../voice/speech";
 
 /*
@@ -209,6 +209,7 @@ export function Counter() {
   const [landing, setLanding] = useState(false);
   const [saving, setSaving] = useState<Saving>({ status: "idle" });
   const { config } = useConfig();
+  const dialog = useDialog();
   // A live counter can ask for a PIN before anyone records a plan.
   const [unlocked, setUnlocked] = useState(api.counterUnlocked);
 
@@ -315,10 +316,18 @@ export function Counter() {
       rememberPatient(patientId);
       apply(counterSaved);
     } catch (err) {
-      // The PIN this tab remembers is missing or no longer right. Ask once, then save: nothing recorded is lost.
+      // The PIN this tab remembers is missing or no longer right. Ask for it, then save: nothing recorded is lost.
       if (err instanceof ApiError && err.code === "pin_required") {
-        const pin = window.prompt("Enter the counter PIN to save this plan.")?.trim();
-        if (pin && (await unlock(pin)) === null) return void savePlan(state);
+        const pin = await dialog.ask({
+          title: "Enter the counter PIN",
+          body: "The plan is ready to save, and nothing you recorded is lost. The PIN is with the counter's staff.",
+          label: "Counter PIN",
+          confirm: "Save the plan",
+          secret: true,
+          numeric: true,
+          check: unlock,
+        });
+        if (pin !== null) return void savePlan(state);
       }
       const message = err instanceof ApiError ? err.message : "The server could not be reached. Check the connection and try again.";
       setSaving({ status: "failed", message });
@@ -366,13 +375,19 @@ export function Counter() {
     put(counterStart());
   }
 
-  function startAgain() {
+  async function startAgain() {
     const begun = convRef.current && convRef.current.step !== "saved" && convRef.current.phone;
-    if (begun && !window.confirm("Start again? What has been recorded so far will be cleared.")) return;
+    // The question is asked in the page, so the conversation would go on behind it, and a "yes"
+    // said about starting again could be heard as an answer. Stop the voice and the microphone first.
     activity.current?.abort();
     stopSpeaking();
     stopLanding();
     setMic("idle");
+    if (begun) {
+      const sure = await dialog.confirm({ title: "Start again?", body: "What has been recorded so far will be cleared.", confirm: "Start again", danger: true });
+      // Carrying on: the question is said again, and the page listens as before.
+      if (!sure) return apply(counterRepeat);
+    }
     setGiven(null);
     setSaving({ status: "idle" });
     put(null);
@@ -465,7 +480,7 @@ export function Counter() {
           <div className="flex items-center gap-2">
             <LanguageSwitch ui={ui} onChange={setUi} />
             {conv.step !== "saved" ? (
-              <button type="button" onClick={startAgain} disabled={busy} className="rounded-full px-3 py-2 text-[0.86rem] font-[620] text-muted hover:bg-ink/6 hover:text-ink disabled:opacity-45">
+              <button type="button" onClick={() => void startAgain()} disabled={busy} className="rounded-full px-3 py-2 text-[0.86rem] font-[620] text-muted hover:bg-ink/6 hover:text-ink disabled:opacity-45">
                 Start again
               </button>
             ) : null}
@@ -768,7 +783,7 @@ export function Counter() {
               ) : null}
             </fieldset>
 
-            {conv.step === "saved" && saving.status === "saved" ? <SavedLinks patientId={saving.patientId} onAgain={startAgain} /> : null}
+            {conv.step === "saved" && saving.status === "saved" ? <SavedLinks patientId={saving.patientId} onAgain={() => void startAgain()} /> : null}
           </section>
 
           {/* ---------- the plan so far ---------- */}
@@ -801,6 +816,7 @@ export function Counter() {
           </aside>
         </div>
       </div>
+      {dialog.element}
     </Shell>
   );
 }
