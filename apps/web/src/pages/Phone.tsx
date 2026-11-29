@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   RULES,
   SLOTS,
   SLOT_TIME,
-  en,
   getPack,
   slotsOf,
   type AnswerKind,
@@ -16,7 +15,7 @@ import {
   type Spoken,
 } from "@dawa/core";
 import { ApiError, api } from "../api";
-import { Button, Chip, Icon, Said, Shell, slotLabel, useConfig } from "../components/ui";
+import { Button, Chip, Icon, Said, Shell, slotLabel, useConfig, useDialog, useLanguage } from "../components/ui";
 import { engines, listen, ringtone, speak, stopSpeaking } from "../voice/speech";
 
 /*
@@ -57,14 +56,19 @@ type Stage =
   | "elsewhere" // an on-screen call is going on that this page is not running
   | "real"; // a real phone is being called
 
+/** The answers that can be given by a tap. */
+const TAPS = ["yes", "later", "repeat", "unwell"] as const;
+
 interface Reply {
   /** What he said. null is silence. */
   text: string | null;
   confidence?: number;
+  /** Set when the answer was tapped: the words sent are the patient's, the button is in the app's language. */
+  tapped?: (typeof TAPS)[number];
 }
 const SILENCE: Reply = { text: null };
 
-type Entry = { id: number; who: "call"; text: string; gloss?: string } | { id: number; who: "patient"; text: string | null; kind?: AnswerKind };
+type Entry = { id: number; who: "call"; text: string; gloss?: string } | { id: number; who: "patient"; text: string | null; kind?: AnswerKind; tapped?: Reply["tapped"] };
 
 interface Result {
   tone: "ok" | "warn" | "danger" | "plain";
@@ -180,6 +184,9 @@ export function Phone() {
 function PatientPhone({ id }: { id: string }) {
   const { config } = useConfig();
   const navigate = useNavigate();
+  const dialog = useDialog();
+  // The call is spoken in the patient's language. What this screen shows is in the app's language.
+  const { lang, pack: appPack, shown, labelOf, nameOf } = useLanguage();
 
   const [view, setView] = useState<PatientView | null>(null);
   const [gone, setGone] = useState(false);
@@ -410,7 +417,7 @@ function PatientPhone({ id }: { id: string }) {
         if (step.ended || !step.listen) break;
         const reply = await hear(signal);
         if (signal.aborted) return;
-        const said: Entry = { id: nextId.current++, who: "patient", text: reply.text };
+        const said: Entry = { id: nextId.current++, who: "patient", text: reply.text, tapped: reply.tapped };
         setEntries((list) => [...list, said]);
         setStage("busy");
         step = await api.heard(callId, reply.text, reply.confidence);
@@ -509,7 +516,11 @@ function PatientPhone({ id }: { id: string }) {
     try {
       // Reset wipes every plan, not only the sample one. Ask first when there is one to lose.
       const recorded = (await api.patients()).filter((p) => p.id !== SAMPLE).length;
-      if (recorded && !window.confirm(`Reset the demo? This also removes the ${recorded === 1 ? "plan" : `${recorded} plans`} recorded at the counter.`)) return;
+      if (recorded) {
+        const lost = recorded === 1 ? "the plan" : `the ${recorded} plans`;
+        const sure = await dialog.confirm({ title: "Reset the demo?", body: `This also removes ${lost} recorded at the counter.`, confirm: "Reset demo", danger: true });
+        if (!sure) return;
+      }
       drop();
       await api.reset();
       if (!sample) return void navigate(`/phone/${SAMPLE}`);
@@ -544,6 +555,10 @@ function PatientPhone({ id }: { id: string }) {
 
   const slots = view?.plan ? slotsOf(view.plan) : [];
   const phoneEnd = view?.patient.phone.slice(-4) ?? "";
+  /** A sentence of the call, in the app's language. */
+  const line = (said: { text: string; gloss?: string }) => shown(said.text, said.gloss, view?.patient.label);
+  /** The words on screen are a translation of what is spoken. */
+  const translated = Boolean(view) && lang === "en" && pack.code !== "en";
   const lastLine = entries.reduce<number | undefined>((last, e) => (e.who === "call" ? e.id : last), undefined);
   const time = clock ? clockFace(clock.hhmm) : "--:--";
   const status =
@@ -566,7 +581,7 @@ function PatientPhone({ id }: { id: string }) {
         </div>
         {view ? (
           <p className="text-[0.95rem] text-muted">
-            <span className="native font-[660] text-ink">{view.patient.label}</span> · {pack.name} · keypad phone ending {phoneEnd}
+            <span className="native font-[660] text-ink">{labelOf(view.patient.label)}</span> · <span className="native">{nameOf(pack.code)}</span> · keypad phone ending {phoneEnd}
             {view.patient.callTo === "helper" ? " · a helper picks up" : ""} ·{" "}
             <Link to={`/family/${id}`} className="font-[640] whitespace-nowrap text-teal-deep underline-offset-4 hover:underline">
               Family's view
@@ -577,7 +592,7 @@ function PatientPhone({ id }: { id: string }) {
 
       {/* On a wide screen the phone and the controls stay put while a long call scrolls between them. */}
       <div className="mt-6 grid gap-x-8 gap-y-7 lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_19rem]">
-        <section ref={phoneBox} aria-label="The phone" className="flex scroll-mt-24 flex-col items-center gap-4 lg:sticky lg:top-[5.5rem] lg:self-start">
+        <section ref={phoneBox} aria-label="The phone" className="flex scroll-mt-4 flex-col sm:scroll-mt-24 items-center gap-4 lg:sticky lg:top-[5.5rem] lg:self-start">
           <Handset
             time={time}
             status={status}
@@ -606,6 +621,11 @@ function PatientPhone({ id }: { id: string }) {
 
         <section aria-label="The call" className="min-w-0">
           <h2 className="text-[0.8rem] font-[680] tracking-[0.08em] text-muted uppercase">What the call says</h2>
+          {translated ? (
+            <p className="mt-1 text-[0.86rem] text-muted">
+              The call is spoken in <span className="native">{pack.nativeName}</span>. This screen shows what it says in English.
+            </p>
+          ) : null}
           <div className="mt-3 grid grid-cols-1 gap-3">
             {stage === "ringing" && call ? (
               <div className="animate-rise rounded-card bg-teal px-5 py-5 text-white">
@@ -641,7 +661,7 @@ function PatientPhone({ id }: { id: string }) {
             {entries.map((e) =>
               e.who === "patient" ? (
                 <p key={e.id} className="animate-rise ml-auto w-fit max-w-full rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-[0.93rem] text-white">
-                  <span className="text-white/65">Heard:</span> <span className="native font-[650]">{e.text ?? "(silence)"}</span>
+                  <span className="text-white/65">{e.tapped ? "Tapped:" : "Heard:"}</span> <span className="native font-[650]">{e.tapped ? appPack.chips[e.tapped] : (e.text ?? "(silence)")}</span>
                   {e.kind ? (
                     <>
                       {" "}
@@ -650,12 +670,11 @@ function PatientPhone({ id }: { id: string }) {
                   ) : null}
                 </p>
               ) : e.id === lastLine ? (
-                <Said key={e.id} text={e.text} gloss={e.gloss} big tone="teal" />
+                <Said key={e.id} text={line(e)} big tone="teal" />
               ) : (
-                <div key={e.id} className="border-l-2 border-line py-0.5 pl-3.5 opacity-65">
-                  <p className="native text-[1rem] font-[560]">{e.text}</p>
-                  {e.gloss && e.gloss !== e.text ? <p className="text-[0.84rem] text-muted">{e.gloss}</p> : null}
-                </div>
+                <p key={e.id} className="native border-l-2 border-line py-0.5 pl-3.5 text-[1rem] font-[560] opacity-65">
+                  {line(e)}
+                </p>
               ),
             )}
 
@@ -679,10 +698,9 @@ function PatientPhone({ id }: { id: string }) {
                 <fieldset disabled={!canAnswer} className="mt-3 min-w-0 disabled:opacity-45">
                   <legend className="sr-only">Answer for the patient</legend>
                   <div className="flex flex-wrap gap-2">
-                    {(["yes", "later", "repeat", "unwell"] as const).map((kind) => (
-                      <Chip key={kind} onClick={() => give({ text: pack.chips[kind] })}>
-                        <span className="native">{pack.chips[kind]}</span>
-                        {pack.code === "en" ? null : <span className="text-[0.8rem] font-[520] text-muted">{en.chips[kind]}</span>}
+                    {TAPS.map((kind) => (
+                      <Chip key={kind} onClick={() => give({ text: pack.chips[kind], tapped: kind })}>
+                        <span className="native">{appPack.chips[kind]}</span>
                       </Chip>
                     ))}
                     <Chip onClick={() => give(SILENCE)} className="border-dashed">
@@ -805,6 +823,7 @@ function PatientPhone({ id }: { id: string }) {
           </div>
         </aside>
       </div>
+      {dialog.element}
     </Shell>
   );
 }
@@ -826,40 +845,114 @@ const KEYS: Array<[string, string]> = [
   ["#", ""],
 ];
 
-/** A plain keypad phone. Only the green and red keys do anything; the number pad is a drawing. */
+/** The hand that holds the phone: one skin tone, its shade between the fingers, and the nails. */
+const SKIN = "#c68d64";
+const SKIN_SHADE = "#a9724c";
+const NAIL = "#ecccb4";
+
+/** The four fingers that come round the phone's right edge, from the first finger down to the little one. */
+const FINGERS = [
+  { x: 222, y: 205, w: 38, h: 33 },
+  { x: 220, y: 241, w: 41, h: 34 },
+  { x: 222, y: 278, w: 38, h: 33 },
+  { x: 226, y: 313, w: 31, h: 29 },
+];
+
+/**
+ * The kind of phone the patient owns: a small keypad phone, held in a hand. Only the green
+ * and red keys do anything. The number pad and the hand are a drawing.
+ */
 function Handset({ time, status, ringing, lit, onGreen, onRed }: { time: string; status: string; ringing: boolean; lit: boolean; onGreen?: () => void; onRed?: () => void }) {
+  const fade = useId();
+  // Both drawings share one frame, 280 by 452, so the hand lines up with the phone between them.
+  const layer = "pointer-events-none absolute inset-0 size-full";
   return (
-    <div className={`w-[15.5rem] rounded-[2.3rem] bg-ink p-3.5 pb-5 shadow-[0_18px_40px_-18px_rgba(21,24,28,0.6)] select-none ${ringing ? "animate-ring" : ""}`}>
-      <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-white/15" />
-      <div role="status" className={`rounded-xl px-3 py-4 text-center text-[#12261f] transition-colors duration-300 ${lit ? "bg-[#d9f2e6]" : "bg-[#c3cfc0]"}`}>
-        <p className="text-[1.75rem] leading-none font-[720] tracking-[-0.02em]">{time}</p>
-        <p className="mt-2 text-[0.84rem] leading-tight font-[640]">{status}</p>
-      </div>
-      <div className="mt-3.5 flex items-center justify-between px-1.5">
-        <button
-          type="button"
-          aria-label="Answer the call"
-          onClick={onGreen}
-          disabled={!onGreen}
-          className={`grid size-12 place-items-center rounded-full bg-ok text-white transition-opacity disabled:opacity-35 ${ringing ? "animate-listen" : ""}`}
-        >
-          <Icon name="call" size={21} />
-        </button>
-        <span aria-hidden="true" className="grid size-12 place-items-center rounded-full border-[3px] border-white/15">
-          <span className="size-4 rounded-full bg-white/15" />
-        </span>
-        <button type="button" aria-label="End the call" onClick={onRed} disabled={!onRed} className="grid size-12 place-items-center rounded-full bg-danger text-white transition-opacity disabled:opacity-35">
-          <Icon name="call" size={21} className="rotate-[135deg]" />
-        </button>
-      </div>
-      <div aria-hidden="true" className="mt-4 grid grid-cols-3 gap-1.5">
-        {KEYS.map(([digit, letters]) => (
-          <span key={digit} className="flex h-9 items-baseline justify-center gap-1 rounded-[0.6rem] bg-white/8 pt-1.5 text-white/85">
-            <span className="text-[1rem] font-[650]">{digit}</span>
-            {letters ? <span className="text-[0.56rem] tracking-[0.08em] text-white/45 uppercase">{letters}</span> : null}
+    <div className={`relative h-[28.25rem] w-[17.5rem] select-none ${ringing ? "animate-ring" : ""}`}>
+      {/* behind the phone: the palm, and the wrist fading out at the bottom */}
+      <svg aria-hidden="true" viewBox="0 0 280 452" className={layer}>
+        <defs>
+          <linearGradient id={`${fade}-g`} gradientUnits="userSpaceOnUse" x1="0" y1="400" x2="0" y2="452">
+            <stop offset="0" stopColor="#fff" />
+            <stop offset="1" stopColor="#000" />
+          </linearGradient>
+          <mask id={`${fade}-m`}>
+            <rect width="280" height="452" fill={`url(#${fade}-g)`} />
+          </mask>
+        </defs>
+        <g mask={`url(#${fade}-m)`}>
+          <path d="M62,452 C58,428 30,414 18,388 C4,362 2,326 12,300 C18,286 30,280 44,282 L70,282 L70,340 L250,338 C258,366 252,394 238,414 C226,432 216,442 214,452 Z" fill={SKIN} />
+          {/* the shade between the fingers, where they leave the phone's edge */}
+          <rect x="233" y="210" width="23" height="126" rx="10" fill={SKIN_SHADE} />
+        </g>
+      </svg>
+
+      <div className="absolute top-0 left-[2.875rem] h-[24.5rem] w-[11.75rem] rounded-[2.75rem_2.75rem_3rem_3rem] bg-[#1b2536] shadow-[0_18px_40px_-16px_rgba(21,24,28,0.65),inset_0_2px_0_rgba(255,255,255,0.12),inset_0_-4px_0_rgba(0,0,0,0.35)]">
+        {/* the silver plate round the screen, with the earpiece at its top */}
+        <div className="absolute inset-x-[0.625rem] top-3 rounded-[2.1rem_2.1rem_1.1rem_1.1rem] bg-linear-to-b from-[#e6e9ed] to-[#b9bfc8] px-2.5 pt-2.5 pb-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
+          <div aria-hidden="true" className="mx-auto mb-2 flex w-fit gap-1">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span key={i} className="size-1 rounded-full bg-[#1b2536]/55" />
+            ))}
+          </div>
+          <div
+            role="status"
+            className={`grid h-[5.9rem] place-content-center rounded-[0.6rem] border-[3px] border-[#2b3445] px-1.5 text-center text-[#12261f] transition-colors duration-300 ${lit ? "bg-[#d9f2e6]" : "bg-[#c3cfc0]"}`}
+          >
+            <p className="text-[1.5rem] leading-none font-[720] tracking-[-0.02em] tabular-nums">{time}</p>
+            <p className="mt-1.5 text-[0.78rem] leading-tight font-[640]">{status}</p>
+          </div>
+        </div>
+
+        {/* green to answer, red to end, and a key between them that is only drawn */}
+        <div className="absolute inset-x-5 top-[10.25rem] flex items-center justify-between">
+          <button
+            type="button"
+            aria-label="Answer the call"
+            onClick={onGreen}
+            disabled={!onGreen}
+            className={`grid h-11 w-12 place-items-center rounded-full bg-ok text-white shadow-[0_2px_0_rgba(0,0,0,0.35)] transition-opacity disabled:opacity-40 ${ringing ? "animate-listen" : ""}`}
+          >
+            <Icon name="call" size={20} />
+          </button>
+          <span aria-hidden="true" className="grid h-[2.1rem] w-10 place-items-center rounded-full bg-linear-to-b from-[#eef0f3] to-[#c3c9d1] shadow-[0_2px_0_rgba(0,0,0,0.35)]">
+            <span className="h-1 w-3.5 rounded-full bg-[#1b2536]/60" />
           </span>
-        ))}
+          <button
+            type="button"
+            aria-label="End the call"
+            onClick={onRed}
+            disabled={!onRed}
+            className="grid h-11 w-12 place-items-center rounded-full bg-danger text-white shadow-[0_2px_0_rgba(0,0,0,0.35)] transition-opacity disabled:opacity-40"
+          >
+            <Icon name="call" size={20} className="rotate-[135deg]" />
+          </button>
+        </div>
+
+        {/* the number pad: silver keys, the middle column a little lower, as on the old phones */}
+        <div aria-hidden="true" className="absolute inset-x-5 top-[13.6rem] grid grid-cols-3 gap-x-1.5 gap-y-[0.45rem]">
+          {KEYS.map(([digit, letters], i) => (
+            <span
+              key={digit}
+              className={`flex h-[2.1rem] items-baseline justify-center gap-0.5 rounded-full bg-linear-to-b from-[#f1f3f5] to-[#c3c9d1] pt-[0.4rem] text-[#1b2536] shadow-[0_2px_0_rgba(0,0,0,0.35)] ${i % 3 === 1 ? "translate-y-1" : ""}`}
+            >
+              <span className="text-[0.95rem] leading-none font-[720]">{digit}</span>
+              {letters ? <span className="text-[0.5rem] leading-none font-[650] tracking-[0.04em] text-[#1b2536]/55 uppercase">{letters}</span> : null}
+            </span>
+          ))}
+        </div>
       </div>
+
+      {/* in front of the phone's edges: the thumb on the left, four fingertips on the right */}
+      <svg aria-hidden="true" viewBox="0 0 280 452" className={layer}>
+        <path d="M2.3,348.7 L28.7,211.5 A16.5,16.5 0 0 1 61.3,216.5 L45.8,355.3 A22,22 0 0 1 2.3,348.7 Z" fill={SKIN} />
+        <rect x="36" y="206" width="17" height="24" rx="7.5" transform="rotate(8.7 44.5 218)" fill={NAIL} />
+        {FINGERS.map((f) => (
+          <g key={f.y} transform={`rotate(-5 ${f.x + f.w / 2} ${f.y + f.h / 2})`}>
+            <rect x={f.x} y={f.y} width={f.w} height={f.h} rx={f.h / 2} fill={SKIN} />
+            <rect x={f.x + 3} y={f.y + 6} width="12" height={f.h - 12} rx="5.5" fill={NAIL} />
+          </g>
+        ))}
+      </svg>
     </div>
   );
 }

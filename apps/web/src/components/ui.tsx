@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useState, type ReactNode, type Ref } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { COLOUR_HEX, SLOTS, en, getPack, isColour, type ConfigView, type Cue, type Medicine, type Pack, type Slot } from "@dawa/core";
+import { COLOUR_HEX, LANGUAGES, SLOTS, getPack, isColour, type ConfigView, type Cue, type LangCode, type Medicine, type Pack, type Slot } from "@dawa/core";
 import { api } from "../api";
 import { configureSpeech, engines } from "../voice/speech";
 
@@ -23,6 +23,100 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
 }
 
 export const useConfig = () => useContext(ConfigContext);
+
+/* ---------- one language for the whole app ---------- */
+
+/**
+ * What the family calls the patient. Written in each language a call can be in, because the
+ * name is spoken inside a call sentence: "Papa ko subah ki dawa de dijiye."
+ */
+export const PATIENT_LABELS: Array<Record<LangCode, string>> = [
+  { hi: "पापा", en: "Papa" },
+  { hi: "माँ", en: "Maa" },
+  { hi: "दादा", en: "Dada" },
+  { hi: "दादी", en: "Dadi" },
+  { hi: "नाना", en: "Nana" },
+  { hi: "नानी", en: "Nani" },
+];
+
+const LANGUAGE = "dawa.language";
+/** The language the app opens in until somebody chooses one. English: every visitor can read it. */
+const OPENS_IN: LangCode = "en";
+
+function rememberedLanguage(): LangCode {
+  try {
+    const stored = localStorage.getItem(LANGUAGE);
+    return LANGUAGES.find((code) => code === stored) ?? OPENS_IN;
+  } catch {
+    return OPENS_IN;
+  }
+}
+
+const LanguageContext = createContext<{ lang: LangCode; setLang: (code: LangCode) => void }>({ lang: OPENS_IN, setLang: () => {} });
+
+/** Holds the one language the app is shown in, and remembers the choice in this browser. */
+export function LanguageProvider({ children }: { children: ReactNode }) {
+  const [lang, setLangState] = useState<LangCode>(rememberedLanguage);
+  const setLang = (code: LangCode) => {
+    setLangState(code);
+    try {
+      localStorage.setItem(LANGUAGE, code);
+    } catch {
+      // a private window: the choice lasts until the page is closed
+    }
+  };
+  return <LanguageContext.Provider value={{ lang, setLang }}>{children}</LanguageContext.Provider>;
+}
+
+/**
+ * The language of the app, chosen with the switch at the top right of every page. Everything
+ * the product says or shows as a sentence appears in this one language, never in two at once.
+ * It is not the patient's language: a call is spoken in that, whatever this is set to.
+ */
+export function useLanguage() {
+  const { lang, setLang } = useContext(LanguageContext);
+  /** The patient's name in the app's language. It is stored as it is said on the calls. */
+  const labelOf = (stored: string) => PATIENT_LABELS.find((label) => LANGUAGES.some((code) => label[code] === stored))?.[lang] ?? stored;
+  return {
+    lang,
+    setLang,
+    /** Every sentence and word of the app's language. */
+    pack: getPack(lang),
+    labelOf,
+    /** A language's name: "Hindi" when the app is in English, "हिन्दी" when it is in Hindi. */
+    nameOf: (code: LangCode) => (lang === "en" ? getPack(code).name : getPack(code).nativeName),
+    /**
+     * A sentence the server sent in the patient's language (`text`) with its English meaning
+     * (`gloss`), in the app's language. `patient` is the patient's name as stored: the English
+     * meaning carries it as written, so it is put into English too.
+     */
+    shown: (text: string, gloss?: string, patient?: string) => {
+      if (lang !== "en" || !gloss) return text;
+      return patient ? gloss.split(patient).join(labelOf(patient)) : gloss;
+    },
+  };
+}
+
+/** The language switch. Each language is named in its own script, so its readers can find it. */
+export function LanguageSwitch() {
+  const { lang, setLang } = useLanguage();
+  return (
+    <div role="group" aria-label="Language" className="inline-flex shrink-0 rounded-full border border-ink/15 bg-white p-1">
+      {LANGUAGES.map((code) => (
+        <button
+          key={code}
+          type="button"
+          lang={code}
+          aria-pressed={lang === code}
+          onClick={() => setLang(code)}
+          className={`native min-h-9 rounded-full px-3.5 text-[0.9rem] font-[640] transition-colors ${lang === code ? "bg-teal text-white" : "text-ink/70 hover:text-ink"}`}
+        >
+          {getPack(code).nativeName}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /* ---------- the plan this browser recorded ---------- */
 
@@ -115,10 +209,12 @@ export function Shell({ children, wide = false }: { children: ReactNode; wide?: 
   ];
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-30 border-b border-line/70 bg-paper/90 backdrop-blur">
-        <div className={`mx-auto flex items-center justify-between gap-3 px-4 py-3 sm:px-6 ${wide ? "max-w-[76rem]" : "max-w-[64rem]"}`}>
+      {/* On a phone the header takes two rows, so it scrolls away with the page instead of staying on top. */}
+      <header className="z-30 border-b border-line/70 bg-paper/90 backdrop-blur sm:sticky sm:top-0">
+        <div className={`mx-auto flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-6 ${wide ? "max-w-[76rem]" : "max-w-[64rem]"}`}>
           <Brand />
-          <nav aria-label="Main" className="flex items-center gap-1">
+          {/* The links come second for the keyboard and on a wide screen. On a phone they drop to a row of their own. */}
+          <nav aria-label="Main" className="order-last flex w-full items-center gap-1 sm:order-none sm:ml-auto sm:w-auto">
             {NAV.map((n) => {
               const on = pathname.startsWith(n.match ?? n.to);
               return (
@@ -133,6 +229,9 @@ export function Shell({ children, wide = false }: { children: ReactNode; wide?: 
               );
             })}
           </nav>
+          <div className="ml-auto sm:ml-1">
+            <LanguageSwitch />
+          </div>
         </div>
       </header>
       <main className={`mx-auto px-4 pt-6 pb-20 sm:px-6 sm:pt-9 ${wide ? "max-w-[76rem]" : "max-w-[64rem]"}`}>{children}</main>
@@ -198,6 +297,203 @@ export function Button({
   );
 }
 
+/* ---------- a question asked in the page ---------- */
+
+export interface ConfirmOptions {
+  title: string;
+  body?: ReactNode;
+  /** The button that goes ahead, named for what it does: "Reset demo", not "OK". */
+  confirm: string;
+  cancel?: string;
+  /** Going ahead loses something. The button turns red and Cancel is the one in focus. */
+  danger?: boolean;
+}
+
+export interface AnswerOptions {
+  title: string;
+  body?: ReactNode;
+  /** What the box is for. */
+  label: string;
+  confirm: string;
+  cancel?: string;
+  /** A PIN or a password: the letters are hidden. */
+  secret?: boolean;
+  /** A number: a phone shows its number keys. */
+  numeric?: boolean;
+  /** Checks the answer. Gives back what is wrong with it, or null when it will do. */
+  check?: (value: string) => Promise<string | null>;
+}
+
+type Asked = (({ kind: "confirm" } & ConfirmOptions) | ({ kind: "answer" } & AnswerOptions)) & { done: (value: string | boolean | null) => void };
+
+/**
+ * Asks a question in the page, in place of the browser's own confirm() and prompt() boxes.
+ * Render `element` once on the page; `confirm` and `ask` then wait for the person's answer.
+ * Closing it any other way (Escape, a click outside, leaving the page) counts as Cancel.
+ */
+export function useDialog() {
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const open = useRef<Asked | null>(null);
+  const count = useRef(0);
+  const show = (next: Asked | null) => {
+    open.current = next;
+    setAsked(next);
+  };
+  const answer = (value: string | boolean | null) => {
+    const current = open.current;
+    show(null);
+    current?.done(value);
+  };
+  // A question still open when the page goes away has been cancelled.
+  useEffect(() => () => open.current?.done(null), []);
+
+  const put = <T,>(kind: Asked["kind"], options: ConfirmOptions | AnswerOptions, read: (value: string | boolean | null) => T) =>
+    new Promise<T>((resolve) => {
+      open.current?.done(null); // one question at a time: a new one cancels the one before it
+      count.current++;
+      show({ kind, ...options, done: (value) => resolve(read(value)) } as Asked);
+    });
+
+  return {
+    element: asked ? <Dialog key={count.current} asked={asked} onAnswer={answer} /> : null,
+    /** True when the person chose to go ahead. */
+    confirm: (options: ConfirmOptions) => put("confirm", options, (value) => value === true),
+    /** What the person typed, or null when they cancelled. */
+    ask: (options: AnswerOptions) => put("answer", options, (value) => (typeof value === "string" ? value : null)),
+  };
+}
+
+function Dialog({ asked, onAnswer }: { asked: Asked; onAnswer: (value: string | boolean | null) => void }) {
+  const box = useRef<HTMLDialogElement>(null);
+  /** True when the mouse went down on the dimmed page, not inside the box and then dragged out. */
+  const pressedOutside = useRef(false);
+  const id = useId();
+  const [value, setValue] = useState("");
+  const [wrong, setWrong] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+
+  // The browser's own modal dialog: it keeps the keyboard inside, closes on Escape and hands
+  // the focus back to the button that opened it.
+  useLayoutEffect(() => {
+    const dialog = box.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    dialog.querySelector<HTMLElement>("[data-first]")?.focus();
+    // The page behind must not scroll. Keep its width, so nothing jumps when the scrollbar goes.
+    const root = document.documentElement;
+    const before = { overflow: root.style.overflow, paddingRight: root.style.paddingRight };
+    const scrollbar = window.innerWidth - root.clientWidth;
+    root.style.overflow = "hidden";
+    if (scrollbar > 0) root.style.paddingRight = `${scrollbar}px`;
+    return () => {
+      root.style.overflow = before.overflow;
+      root.style.paddingRight = before.paddingRight;
+      if (dialog.open) dialog.close();
+    };
+  }, []);
+
+  const cancel = () => {
+    if (!checking) onAnswer(null);
+  };
+
+  async function goAhead(event: FormEvent) {
+    event.preventDefault();
+    if (checking) return;
+    if (asked.kind === "confirm") return onAnswer(true);
+    const text = value.trim();
+    if (!text) return;
+    if (asked.check) {
+      setChecking(true);
+      const problem = await asked.check(text);
+      setChecking(false);
+      if (problem) return setWrong(problem);
+    }
+    onAnswer(text);
+  }
+
+  const danger = asked.kind === "confirm" && asked.danger;
+  return (
+    <dialog
+      ref={box}
+      role={asked.kind === "confirm" ? "alertdialog" : undefined}
+      aria-labelledby={`${id}-title`}
+      aria-describedby={asked.body ? `${id}-body` : undefined}
+      // Escape
+      onCancel={(event) => {
+        event.preventDefault();
+        cancel();
+      }}
+      // a click on the dimmed page around the box
+      onMouseDown={(event) => {
+        pressedOutside.current = event.target === event.currentTarget;
+      }}
+      onClick={(event) => {
+        if (pressedOutside.current && event.target === event.currentTarget) cancel();
+      }}
+      className="animate-rise m-auto w-[min(27rem,calc(100vw-2rem))] max-w-none rounded-card border border-line bg-white p-0 text-ink shadow-[0_24px_60px_-20px_rgba(21,24,28,0.55)] backdrop:bg-ink/45"
+    >
+      <form onSubmit={goAhead} className="px-6 pt-5 pb-5">
+        <h2 id={`${id}-title`} className="text-[1.22rem] leading-snug font-[720] tracking-[-0.01em]">
+          {asked.title}
+        </h2>
+        {asked.body ? (
+          <p id={`${id}-body`} className="mt-2 text-[0.97rem] leading-relaxed text-muted">
+            {asked.body}
+          </p>
+        ) : null}
+
+        {asked.kind === "answer" ? (
+          <div className="mt-4">
+            <label htmlFor={`${id}-answer`} className="block text-[0.9rem] font-[660]">
+              {asked.label}
+            </label>
+            <input
+              id={`${id}-answer`}
+              data-first
+              type={asked.secret ? "password" : "text"}
+              inputMode={asked.numeric ? "numeric" : undefined}
+              autoComplete="off"
+              value={value}
+              aria-invalid={wrong ? true : undefined}
+              aria-describedby={wrong ? `${id}-wrong` : undefined}
+              onChange={(event) => {
+                setValue(event.target.value);
+                setWrong(null);
+              }}
+              className={`mt-1.5 min-h-12 w-full rounded-full border bg-white px-5 text-[1.05rem] ${asked.secret ? "tracking-[0.2em]" : ""} ${wrong ? "border-danger" : "border-ink/20"}`}
+            />
+            {wrong ? (
+              <p id={`${id}-wrong`} role="alert" className="mt-2 text-[0.92rem] font-[620] text-danger">
+                {wrong}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <button
+            type="button"
+            data-first={danger ? true : undefined}
+            onClick={cancel}
+            disabled={checking}
+            className="inline-flex min-h-12 items-center justify-center rounded-full border border-ink/20 bg-white px-5 text-[0.98rem] font-[640] text-ink transition-colors hover:border-ink/60 disabled:opacity-45"
+          >
+            {asked.cancel ?? "Cancel"}
+          </button>
+          <button
+            type="submit"
+            data-first={asked.kind === "confirm" && !danger ? true : undefined}
+            disabled={checking || (asked.kind === "answer" && !value.trim())}
+            className={`inline-flex min-h-12 items-center justify-center rounded-full px-5 text-[0.98rem] font-[640] text-white transition-colors disabled:opacity-45 ${danger ? "bg-danger hover:bg-danger/90" : "bg-teal hover:bg-teal-deep"}`}
+          >
+            {checking ? "Checking…" : asked.confirm}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 /** A one-tap answer, for when a microphone is not available or not wanted. */
 export function Chip({ children, onClick, active = false, className = "" }: { children: ReactNode; onClick?: () => void; active?: boolean; className?: string }) {
   return (
@@ -214,12 +510,11 @@ export function Chip({ children, onClick, active = false, className = "" }: { ch
   );
 }
 
-/** What the product says: the sentence in the listener's language, with English underneath. */
-export function Said({ text, gloss, big = false, tone = "plain" }: { text: string; gloss?: string; big?: boolean; tone?: "plain" | "teal" }) {
+/** A sentence the product says, in the app's language. */
+export function Said({ text, big = false, tone = "plain" }: { text: string; big?: boolean; tone?: "plain" | "teal" }) {
   return (
     <div className={`animate-rise rounded-card px-5 py-4 ${tone === "teal" ? "bg-teal text-white" : "border border-line bg-white"}`}>
       <p className={`native font-[600] ${big ? "text-[clamp(1.3rem,1.05rem+1.1vw,1.75rem)]" : "text-[1.12rem]"}`}>{text}</p>
-      {gloss && gloss !== text ? <p className={`mt-1.5 text-[0.9rem] ${tone === "teal" ? "text-white/75" : "text-muted"}`}>{gloss}</p> : null}
     </div>
   );
 }
@@ -277,11 +572,10 @@ const SLOT_LABEL: Record<Slot, string> = { morning: "Morning", afternoon: "After
 export const slotLabel = (s: Slot) => SLOT_LABEL[s];
 const qtyLabel = (q: number) => (q === 0.5 ? "½" : q === 1.5 ? "1½" : String(q));
 
-/** One medicine: its mark, what the call will call it, and when it is taken. */
+/** One medicine: its mark, its name in the language of `pack`, and when it is taken. */
 export function MedicineCard({ med, pack, index, onRemove, footer }: { med: Omit<Medicine, "id">; pack: Pack; index?: number; onRemove?: () => void; footer?: ReactNode }) {
   const first = SLOTS.find((s) => med.doses[s] > 0);
   const name = pack.cue(med.cue, "name", first);
-  const gloss = pack.code === "en" ? undefined : en.cue(med.cue, "name", first);
   return (
     <div className="rounded-card border border-line bg-white p-4">
       <div className="flex items-start gap-3.5">
@@ -291,9 +585,8 @@ export function MedicineCard({ med, pack, index, onRemove, footer }: { med: Omit
         <div className="min-w-0 flex-1">
           <p className="native text-[1.08rem] leading-snug font-[660] break-words">
             {index !== undefined ? <span className="mr-1.5 text-muted">{index + 1}.</span> : null}
-            {name}
+            <span className="inline-block first-letter:uppercase">{name}</span>
           </p>
-          {gloss && gloss !== name ? <p className="text-[0.86rem] text-muted">{gloss}</p> : null}
           <div className="mt-2.5 flex flex-wrap gap-1.5">
             {SLOTS.map((s) => (
               <span

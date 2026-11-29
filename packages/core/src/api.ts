@@ -4,7 +4,7 @@ import type { Alert, AnswerKind, CallOutcome, CallRecord, DoseEvent, LangCode, P
 
 export interface Spoken {
   text: string;
-  /** The same line in English, shown small on screen. */
+  /** The same line in English, for a screen that is set to English. */
   gloss?: string;
 }
 
