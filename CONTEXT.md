@@ -356,6 +356,8 @@ With `DEMO_MODE=false` the app runs as it would for real, and nothing in it is m
   so its menu leads back to it.
 - At medicine time the patient's own phone rings, when the Sarvam calling keys are set.
   Without them it is the phone on the screen. The practice call stays on the screen.
+- Live plans are kept in their own file (`live.json` in the data folder), apart from the
+  demo's `db.json`, so switching modes or "Reset demo" can never touch them.
 
 It needs HTTPS in front of it: a phone's browser gives a page its microphone only on an
 `https` address (or on `localhost`). It is still a prototype: there is no sign-in, and the
