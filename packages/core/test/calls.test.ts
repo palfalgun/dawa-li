@@ -112,7 +112,7 @@ describe("the reminder call", () => {
       "सुबह के आठ बजे हैं।",
       "एक लकीर वाले पत्ते से एक गोली, खाने के बाद।",
       "दो लकीर वाले पत्ते से एक गोली, खाने से पहले।",
-      "दवा ली?",
+      "दवा ले ली?",
     ]);
     expect(step.listen).toBe(true);
   });
@@ -176,7 +176,7 @@ describe("the reminder call", () => {
 
   it("gives a calling service every sentence it may need", () => {
     const script = callScript({ ...ctx, first: false }, hi);
-    expect(script.opening).toBe("नमस्ते। सुबह के आठ बजे हैं। एक लकीर वाले पत्ते से एक गोली, खाने के बाद। दो लकीर वाले पत्ते से एक गोली, खाने से पहले। दवा ली?");
+    expect(script.opening).toBe("नमस्ते। सुबह के आठ बजे हैं। एक लकीर वाले पत्ते से एक गोली, खाने के बाद। दो लकीर वाले पत्ते से एक गोली, खाने से पहले। दवा ले ली?");
     expect(script.yes).toBe("बहुत अच्छा। धन्यवाद।");
     expect(script.who).toBe("मैं दवा याद दिलाने वाला कंप्यूटर सहायक हूँ। आपके परिवार ने मुझे लगाया है।");
   });

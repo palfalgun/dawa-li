@@ -48,7 +48,7 @@ const DOORS = [
     icon: "call" as const,
     step: "Every day",
     title: "The patient's phone",
-    body: "A keypad phone rings at medicine time. The call names the marked strip in the patient's own language and asks \"Dawa li?\"",
+    body: "A keypad phone rings at medicine time. The call names the marked strip in the patient's own language and asks \"Dawa le li?\"",
     cta: "Hear the reminder call",
   },
   {

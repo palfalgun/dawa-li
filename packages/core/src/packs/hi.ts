@@ -92,7 +92,7 @@ export const hi: Pack = {
         ? `${SLOT[slot]} वाले डिब्बे के हर पत्ते से ${tablets(qty)}${tail}।`
         : `${SLOT[slot]} वाले डिब्बे से ${tablets(qty)}${tail}।`;
     },
-    ask: "दवा ली?",
+    ask: "दवा ले ली?",
     yes: "बहुत अच्छा। धन्यवाद।",
     later: "ठीक है। आधे घंटे में फिर फ़ोन आएगा।",
     repeatLead: "फिर से सुनिए।",

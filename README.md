@@ -10,7 +10,7 @@ Built for the Scaler × Wispr Flow "India Runs on Voice" hackathon, Healthcare t
 
 | At the counter | The daily call | The family's view |
 | --- | --- | --- |
-| ![The counter page, set to Hindi, taking two dictated medicines one by one](docs/screens/counter.png) | ![The on-screen keypad phone asking "Dawa li?": spoken in Hindi, shown in English](docs/screens/phone.png) | ![The family page with today's doses and an alert](docs/screens/family.png) |
+| ![The counter page, set to Hindi, taking two dictated medicines one by one](docs/screens/counter.png) | ![The on-screen keypad phone asking "Dawa le li?": spoken in Hindi, shown in English](docs/screens/phone.png) | ![The family page with today's doses and an alert](docs/screens/family.png) |
 
 ## Run it
 
@@ -32,7 +32,7 @@ speaks and listens in it. A call is always spoken in the patient's own language.
 
 1. **The daily call.** Open <http://localhost:8080/phone/sample>. The clock is frozen at
    7:55 am. Press **8:00 am** and the on-screen keypad phone rings. Press **Answer**. It
-   names the strip and asks "दवा ली?" in Hindi, and the screen shows what it says. Say
+   names the strip and asks "दवा ले ली?" in Hindi, and the screen shows what it says. Say
    "haan", or tap **Yes**.
 2. **The other answers.** Press **Reset demo**, ring it again, and try **Stay silent**,
    "abhi nahi" or "chakkar aa raha hai". Silence is never a yes; "not yet" brings a second
@@ -57,7 +57,7 @@ Use Chrome or Edge on a laptop. Firefox can speak but cannot listen, so there yo
    giver explains each strip aloud. The page listens, the family marks each strip, the page
    reads the plan back, and it is saved only after "sahi hai".
 2. **At home, every day.** The patient's keypad phone rings at medicine time: "Ek lakeer
-   wale patte se ek goli, khane ke baad. Dawa li?" He says "haan".
+   wale patte se ek goli, khane ke baad. Dawa le li?" He says "haan".
 3. **The family** sees today's doses and is told about a missed dose, a parent who feels
    unwell, and tablets that are running out.
 
