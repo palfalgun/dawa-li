@@ -100,16 +100,15 @@ async function speech(path: string, init: () => { method: string; headers: Recor
 }
 
 /**
- * The pages speak with the voice a real call has, so the phone on the screen and the
- * patient's own phone sound like the same woman. A voice belongs to one model and one
- * language, so there is one for each language we speak.
+ * The pages speak with the voice a real call has, so the counter, the phone on the screen
+ * and the patient's own phone are the same woman. It is one voice for every language: the
+ * English variant of the same name ("aparna_en_companion") is pitched 40 Hz lower and
+ * sounds like somebody else. A voice belongs to one model.
  */
-const VOICES: Record<string, Record<string, string>> = {
-  "bulbul:v4-flash": { "hi-IN": "aparna_hi_customer", "en-IN": "aparna_en_companion" },
-};
+const VOICES: Record<string, string> = { "bulbul:v4-flash": "aparna_hi_customer" };
 
-/** The voice for a language: SARVAM_TTS_SPEAKER if it is set, else ours for this model, else the model's own. */
-export const voiceFor = (bcp47: string): string | undefined => config.speech.ttsSpeaker ?? VOICES[config.speech.ttsModel]?.[bcp47];
+/** The voice the pages speak in: SARVAM_TTS_SPEAKER if it is set, else ours for this model, else the model's own. */
+export const voice = (): string | undefined => config.speech.ttsSpeaker ?? VOICES[config.speech.ttsModel];
 
 /** Text to speech. Returns WAV audio. */
 export async function tts(text: string, bcp47: string): Promise<Buffer> {
@@ -121,7 +120,7 @@ export async function tts(text: string, bcp47: string): Promise<Buffer> {
       text,
       language_code: bcp47,
       model: config.speech.ttsModel,
-      ...(voiceFor(bcp47) ? { speaker: voiceFor(bcp47) } : {}),
+      ...(voice() ? { speaker: voice() } : {}),
       pace: config.speech.ttsPace,
     }),
   }));

@@ -3,6 +3,7 @@ import type { CallRecord, CallStepView, ConfigView, PatientView, PlanInput } fro
 import { app } from "../src/app";
 import { config, enabled } from "../src/config";
 import { tick } from "../src/engine";
+import { voice as sarvamVoice } from "../src/sarvam";
 import { db, dropSample, seed, setPersist } from "../src/store";
 
 setPersist(false);
@@ -288,6 +289,21 @@ describe("a real phone call", () => {
       expect(view.calls[0]).toMatchObject({ id: call.id, status: "ended", outcome: "no_answer" });
       expect(view.today.doses.find((d) => d.slot === "morning")).toMatchObject({ status: "pending", failedTries: 1 });
     });
+  });
+});
+
+describe("speaking through Sarvam", () => {
+  const real = { ...config.speech };
+  afterEach(() => void Object.assign(config.speech, real));
+
+  it("uses one voice, the calling agent's, whatever the language", () => {
+    Object.assign(config.speech, { ttsModel: "bulbul:v4-flash", ttsSpeaker: undefined });
+    expect(sarvamVoice()).toBe("aparna_hi_customer");
+    // a voice belongs to its model: another model speaks in its own voice unless one is named
+    Object.assign(config.speech, { ttsModel: "bulbul:v3" });
+    expect(sarvamVoice()).toBeUndefined();
+    Object.assign(config.speech, { ttsSpeaker: "priya" });
+    expect(sarvamVoice()).toBe("priya");
   });
 });
 
