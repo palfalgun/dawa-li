@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   begin,
   callScript,
+  callSentences,
+  counterSentences,
   clashes,
   classify,
   confirms,
@@ -341,5 +343,48 @@ describe("pehchaan and supply", () => {
   });
   it("knows how many tablets should be left, for the monthly count", () => {
     expect(tabletsLeft(medicines[0], "2026-11-01", "2026-11-11")).toBe(40);
+  });
+});
+
+describe("the sentences prepared before a call", () => {
+  const plan = {
+    medicines: [med("a", { kind: "lines", value: "1" }, [1, 0, 1]), med("b", { kind: "colour", value: "red" }, [1, 1, 0], "before"), med("c", { kind: "look", value: "chhoti safed goli" }, [0, 0, 1])],
+  };
+  const answers = ["kya?", "kya?", "kya?", "abhi nahi", "haan", "chakkar aa raha hai", null, null, "pata nahi"];
+
+  for (const [pack, who] of [
+    [hi, "patient"],
+    [hi, "helper"],
+    [en, "patient"],
+  ] as const) {
+    it(`hold every sentence a call can say (${pack.code}, to the ${who})`, () => {
+      const patient = { label: "पापा", callTo: who };
+      const ready = new Set(callSentences(patient, plan, pack));
+      const said: string[] = [];
+      for (const purpose of ["dose", "practice"] as const)
+        for (const slot of ["morning", "afternoon", "night"] as const)
+          for (const first of [true, false])
+            for (let start = 0; start < answers.length; start++) {
+              const ctx: CallContext = { purpose, patient, plan, slot, first };
+              let step = begin(ctx);
+              said.push(...renderLines(step.say, pack));
+              for (const answer of answers.slice(start)) {
+                if (step.outcome) break;
+                step = onHeard(ctx, step.state, answer, pack);
+                said.push(...renderLines(step.say, pack));
+              }
+            }
+      const missing = [...new Set(said)].filter((s) => !ready.has(s));
+      expect(missing).toEqual([]);
+    });
+  }
+
+  it("give the pharmacy's fixed questions in each language, and none twice", () => {
+    for (const pack of [hi, en]) {
+      const all = counterSentences(pack);
+      expect(all.length).toBeGreaterThan(15);
+      expect(new Set(all).size).toBe(all.length);
+      expect(all.every((s) => s.trim().length > 0)).toBe(true);
+    }
   });
 });

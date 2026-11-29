@@ -68,6 +68,17 @@ export function renderCounterLine(line: CounterLine, pack: Pack): string {
   }
 }
 
+/**
+ * The pharmacy's sentences that are the same for every plan, each once. What depends on the
+ * plan (a number said back, a medicine read back) is made when it is first said.
+ */
+export function counterSentences(pack: Pack): string[] {
+  const fixed = ["askPhone", "askLanguage", "askPehchaan", "askFirstMedicine", "askNextMedicine", "askTime", "askColour", "askLook", "askPurpose", "askMore", "clash", "notUnderstood", "finalConfirm", "saved"] as const;
+  const lines: CounterLine[] = fixed.map((t) => ({ t }));
+  for (let count = 1; count <= MAX_MEDICINES; count++) lines.push({ t: "finalIntro", count });
+  return [...new Set(lines.map((line) => renderCounterLine(line, pack)))];
+}
+
 export type CounterStep =
   | "phone"
   | "phoneConfirm"

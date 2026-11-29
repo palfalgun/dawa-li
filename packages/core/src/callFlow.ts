@@ -196,6 +196,27 @@ export function onHeard(ctx: CallContext, state: FlowState, said: string | null,
 }
 
 /**
+ * Every sentence this patient's calls can say, each once, in the pack's language. A page
+ * speaks a call one sentence at a time, so these are what a speech service is asked for, and
+ * they can all be made before the phone rings: dose calls at each time of day the plan has,
+ * every reply, and the practice call.
+ */
+export function callSentences(patient: CallContext["patient"], plan: CallContext["plan"], pack: Pack): string[] {
+  const lines: Line[] = [{ t: "repeatLead" }, { t: "yes" }, { t: "later" }, { t: "unwell" }, { t: "unclear" }, { t: "giveUp" }];
+  for (const slot of SLOTS) {
+    // the first call also says who is calling, so it holds every opening line
+    if (plan.medicines.some((m) => m.doses[slot] > 0)) lines.push(...begin({ purpose: "dose", patient, plan, slot, first: true }).say);
+  }
+  const items = practiceItems(plan.medicines);
+  if (items.length) {
+    lines.push(...begin({ purpose: "practice", patient, plan, first: true }).say);
+    for (const item of items) lines.push({ t: "practiceAsk", ...item });
+    lines.push({ t: "practiceOk" }, { t: "practiceDone" }, { t: "practiceFail" });
+  }
+  return [...new Set(renderLines(lines, pack))];
+}
+
+/**
  * Replays what the patient said through the flow and returns the outcome. Used when a
  * calling service runs the call and hands back a transcript: our rules, not theirs, decide
  * whether the dose counts as "said yes".
