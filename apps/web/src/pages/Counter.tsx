@@ -101,6 +101,11 @@ const BROKEN_MIC_MS = 1000;
  * itself after this pause, unless more words land or the person starts to edit them.
  */
 const LANDING_MS = 1400;
+/**
+ * A loudspeaker is still sounding for a moment after the last word. The page's questions
+ * end in words it counts as an answer ("... sab sahi hai?"), so it must never hear itself.
+ */
+const SETTLE_MS = 350;
 
 /** How many words one change to the box put in. Typing puts in part of one. */
 function wordsAdded(before: string, after: string): number {
@@ -267,6 +272,8 @@ export function Counter() {
     // Someone with the text box open is typing their answer: listening too would send two.
     const typingNow = typedBox.current !== null && document.activeElement === typedBox.current;
     if (!state.listen || noMicRef.current || typingNow) return setMic("idle");
+    if (lines.length) await new Promise((resolve) => window.setTimeout(resolve, SETTLE_MS));
+    if (signal.aborted) return;
     await hear(state, signal);
   }
 
@@ -709,7 +716,7 @@ export function Counter() {
                       // typing and listening at once would send two answers
                       if (mic === "listening") onMic();
                     }}
-                    inputMode={conv.step === "phone" ? "numeric" : undefined}
+                    // No number keypad for the phone number: a dictation tool hides in number boxes, and the number is meant to be said.
                     autoComplete="off"
                     placeholder={conv.step === "phone" ? "Or type the number" : conv.step === "medicine" ? "Or type or dictate what was said" : "Or type your answer"}
                     className="native min-h-12 min-w-0 flex-1 resize-none rounded-3xl border border-ink/20 bg-white px-5 py-3 text-[1rem] leading-snug placeholder:text-muted/70"
