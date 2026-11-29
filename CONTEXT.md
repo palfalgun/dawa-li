@@ -5,9 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 10:30 pm IST (on the `counter` branch, which now holds `main` up
-to `21d6554` as well: one language on screen at a time, the page's questions asked in a
-modal, and the on-screen phone drawn in a hand).
+Last updated: 29 Nov 2026, 10:40 pm IST (one language on screen at a time, the page's
+questions asked in a modal, and the on-screen phone drawn in a hand).
 
 ---
 
@@ -60,11 +59,11 @@ and the build rules.
 **From the evening of 29 Nov, Falgun's session builds both tracks.** The teammate has stopped
 building. The table still shows which files belong together and which are shared.
 
-**Late on 29 Nov the teammate's session made three changes on the `counter` branch**, after
-running the app: one language switch for the whole app (section 5.9), a modal in place of
-the browser's pop-ups, and the on-screen phone drawn in a hand (section 9). They touch
-`ui.tsx`, `main.tsx` and all four pages, so merge `counter` into `main` before changing
-those files again. `counter` already holds `main` up to `21d6554`.
+**Late on 29 Nov the teammate's session made three changes**, after running the app: one
+language switch for the whole app (section 5.9), a modal in place of the browser's
+pop-ups, and the on-screen phone drawn in a hand (section 9). They touch `ui.tsx`,
+`main.tsx` and all four pages, and the teammate pushes them straight to `main`: pull
+before changing those files again.
 
 | Track | Owner | Owns these files |
 | --- | --- | --- |
@@ -636,18 +635,18 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       "not understood", and asked for again from the start. Now the page listens through
       the pause, keeps what it has heard, shows the ten places filling up, and says the
       part back. Checked by voice in Chrome through Sarvam (section 7).
-- [x] **C11 One language on screen** (`ui.tsx`, `main.tsx`, all four pages). Done 29 Nov,
-      on the `counter` branch: section 5.9. Checked in Chrome on a laptop-sized screen and
-      at 360 px, in both languages, with a scripted microphone: 90 checks. Not checked by
-      ear, and not on a real phone.
+- [x] **C11 One language on screen** (`ui.tsx`, `main.tsx`, all four pages). Done 29 Nov:
+      section 5.9. Checked in Chrome on a laptop-sized screen and at 360 px, in both
+      languages, with a scripted microphone: 90 checks. Not checked by ear, and not on a
+      real phone.
 - [x] **C12 Questions asked in a modal** (`useDialog` in `ui.tsx`, `Phone.tsx`,
-      `Counter.tsx`). Done 29 Nov, on the `counter` branch: "Reset the demo?", "Start
-      again?" and the counter PIN at save no longer use the browser's own pop-up. Checked
-      in Chrome at both sizes, in demo mode and in live mode with a PIN: 68 checks.
-- [x] **C13 The phone, drawn in a hand** (`Handset` in `Phone.tsx`). Done 29 Nov, on the
-      `counter` branch: a small keypad phone with silver keys, held in a hand. The screen
-      still tells a screen reader the time and the call's state, and the green and red keys
-      are still the only ones that work. Checked in Chrome at both sizes.
+      `Counter.tsx`). Done 29 Nov: "Reset the demo?", "Start again?" and the counter PIN at
+      save no longer use the browser's own pop-up. Checked in Chrome at both sizes, in demo
+      mode and in live mode with a PIN: 68 checks.
+- [x] **C13 The phone, drawn in a hand** (`Handset` in `Phone.tsx`). Done 29 Nov: a small
+      keypad phone with silver keys, held in a hand. The screen still tells a screen reader
+      the time and the call's state, and the green and red keys are still the only ones
+      that work. Checked in Chrome at both sizes.
 
 ### Later
 
