@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyTimeAnswer, en, hi, needsTime, parseDose, understoodNothing } from "../src";
+import { applyTimeAnswer, en, hi, needsTime, parseDose, splitMedicines, understoodNothing } from "../src";
 
 const d = (morning: number, afternoon: number, night: number) => ({ morning, afternoon, night });
 
@@ -163,5 +163,131 @@ describe("'in a day' is not days of supply", () => {
   it("still reads days of supply", () => {
     expect(parseDose("सुबह एक गोली, 15 दिन", hi).days).toBe(15);
     expect(parseDose("एक दिन की दवा, सुबह एक", hi).days).toBe(1);
+  });
+});
+
+describe("parseDose, text as a dictation tool writes it", () => {
+  // Digits for numbers, full stops and capitals, a medicine's name and strength in the sentence.
+  const cases: Array<[string, ReturnType<typeof d>, Partial<{ food: string; days: number | null }>?]> = [
+    ["Raat ko 1/2 goli.", d(0, 0, 0.5)],
+    ["रात को 0.5 गोली।", d(0, 0, 0.5)],
+    ["Subah 1.5 goli.", d(1.5, 0, 0)],
+    ["Glimepiride 2, subah ek goli.", d(1, 0, 0)],
+    ["Amlodipine 2.5 mg, subah ek goli.", d(1, 0, 0)],
+    ["Atenolol 100, raat ko ek goli.", d(0, 0, 1)],
+    ["Allegra 120, raat ko ek goli.", d(0, 0, 1)],
+    ["Dopahar 2 baje ek goli.", d(0, 1, 0)],
+    ["Subah khane se aadha ghanta pehle ek goli.", d(1, 0, 0), { food: "before" }],
+    ["Subah 1, dopahar 0, raat 1.", d(1, 0, 1)],
+    ["दोपहर को नहीं, सुबह और रात एक एक", d(1, 0, 1)],
+    ["2. Raat ko ek goli.", d(0, 0, 1)],
+    ["T.D.S.", d(1, 1, 1)],
+    ["1-1-1.", d(1, 1, 1)],
+    ["Glimepiride 2, 1-0-1.", d(1, 0, 1)],
+    ["Metformin 500, din mein do baar, khane ke baad.", d(1, 0, 1), { food: "after", days: null }],
+  ];
+  for (const [said, doses, extra] of cases) {
+    it(said, () => {
+      const got = parseDose(said, hi);
+      expect(got.doses).toEqual(doses);
+      expect(got.unclear).toBe(false);
+      if (extra?.food) expect(got.food).toBe(extra.food);
+      if (extra && "days" in extra) expect(got.days).toBe(extra.days);
+    });
+  }
+
+  it("reads halves in English too", () => {
+    expect(parseDose("1/2 tablet at night.", en).doses).toEqual(d(0, 0, 0.5));
+    expect(parseDose("One and a half tablets in the morning.", en).doses).toEqual(d(1.5, 0, 0));
+  });
+
+  it("leaves out a medicine that is only for when it is needed, however it is put", () => {
+    for (const said of ["Dard ho toh ek goli.", "Week mein ek baar ek goli."]) expect(parseDose(said, hi).notDaily, said).toBeTruthy();
+  });
+});
+
+describe("parseDose, words that must be said again", () => {
+  it("does not guess when the medicine giver takes something back", () => {
+    for (const said of ["Subah ek goli, nahi nahi, do goli.", "रात को एक गोली, नहीं, आधी गोली।", "Raat ko, umm, matlab subah ek goli."]) {
+      expect(parseDose(said, hi).unclear, said).toBe(true);
+    }
+    expect(parseDose("One tablet in the morning, no no, two tablets.", en).unclear).toBe(true);
+  });
+
+  it("does not blend two medicines into one", () => {
+    for (const said of [
+      "शुगर की गोली सुबह और रात एक एक खाने के बाद बीपी की गोली सुबह एक खाली पेट",
+      "Subah khali pet ek goli aur raat ko khane ke baad ek goli",
+      "Metformin 1-0-1 Amlodipine 1-0-0",
+      "Metformin twice a day after food, Amlodipine once in the morning",
+    ]) {
+      expect(parseDose(said, hi).unclear, said).toBe(true);
+    }
+  });
+
+  it("does not guess when the numbers cannot be matched to the times of day", () => {
+    expect(parseDose("Ek goli subah, dopahar ko do, raat ko ek.", hi).unclear).toBe(true);
+    // the number before each time of day, all the way through, is clear
+    expect(parseDose("Do goli subah, ek goli raat ko, ek mahine ki dawa", hi)).toMatchObject({ doses: d(2, 0, 1), days: 30, unclear: false });
+  });
+
+  it("still reads a plain 'none in the afternoon', a lone 'nahi' and an ordinary sentence", () => {
+    expect(parseDose("दोपहर को नहीं, सुबह और रात एक एक", hi).unclear).toBe(false);
+    expect(parseDose("Subah ek goli, subah nashte ke baad", hi).unclear).toBe(false);
+    // "nahi" on its own is an answer ("no more medicines"), not a medicine
+    expect(parseDose("nahi", hi).unclear).toBe(false);
+    expect(understoodNothing(parseDose("nahi", hi))).toBe(true);
+  });
+
+  it("asks the time again after an answer that takes itself back", () => {
+    const asked = parseDose("रोज़ एक गोली", hi);
+    expect(needsTime(applyTimeAnswer(asked, "nahi nahi, raat ko", hi))).toBe(true);
+    expect(applyTimeAnswer(asked, "raat ko", hi).doses).toEqual(d(0, 0, 1));
+  });
+});
+
+describe("splitMedicines", () => {
+  const doses = (text: string, pack = hi) => splitMedicines(text, pack).map((piece) => parseDose(piece, pack).doses);
+
+  it("splits a prescription said in one go, by purpose, by food and by the time of day", () => {
+    expect(doses("शुगर की गोली सुबह और रात एक एक, खाने के बाद। बीपी की गोली सुबह एक, खाली पेट। रात को आधी गोली, खाने के बाद।")).toEqual([d(1, 0, 1), d(1, 0, 0), d(0, 0, 0.5)]);
+    expect(doses("Sugar ki goli subah do aur raat ko ek. BP ki goli dopahar ko ek. Gas ki goli subah khali pet ek.")).toEqual([d(2, 0, 1), d(0, 1, 0), d(1, 0, 0)]);
+  });
+
+  it("splits at a name with a strength, at a list number and at written shorthand", () => {
+    expect(doses("Metformin 500 mg subah aur raat ko ek-ek goli, khane ke baad. Amlodipine 5 mg subah ek goli. Atorvastatin 10 mg raat ko ek goli.")).toEqual([d(1, 0, 1), d(1, 0, 0), d(0, 0, 1)]);
+    expect(doses("1. शुगर की गोली: सुबह और रात एक-एक, खाने के बाद।\n2. बीपी की गोली: सुबह एक।\n3. कोलेस्ट्रॉल की गोली: रात को एक।")).toEqual([d(1, 0, 1), d(1, 0, 0), d(0, 0, 1)]);
+    expect(doses("Metformin 1-0-1, Amlodipine 1-0-0, Atorvastatin 0-0-1.")).toEqual([d(1, 0, 1), d(1, 0, 0), d(0, 0, 1)]);
+  });
+
+  it("splits at 'agli dawa', 'doosri', 'second' and 'next'", () => {
+    expect(doses("Subah ek goli khane ke baad, agli dawa raat ko ek goli, agli dawa subah aur raat ek-ek")).toEqual([d(1, 0, 0), d(0, 0, 1), d(1, 0, 1)]);
+    expect(doses("पहली दवा सुबह दो गोली खाने के बाद, दूसरी दवा सुबह एक गोली खाली पेट, तीसरी दवा रात को एक गोली")).toEqual([d(2, 0, 0), d(1, 0, 0), d(0, 0, 1)]);
+    expect(doses("First medicine 1-0-1 after food, second 0-0-1, third 1-1-1 before food", en)).toEqual([d(1, 0, 1), d(0, 0, 1), d(1, 1, 1)]);
+  });
+
+  it("keeps a medicine that is not daily apart from the daily ones beside it", () => {
+    const pieces = splitMedicines("सुबह एक गोली खाने के बाद। बुखार होने पर एक गोली। रात को एक गोली।", hi);
+    expect(pieces.map((piece) => Boolean(parseDose(piece, hi).notDaily))).toEqual([false, true, false]);
+  });
+
+  it("leaves one medicine whole, in the words it was said in", () => {
+    for (const said of [
+      "शुगर की गोली, सुबह और रात एक एक, खाने के बाद। एक महीने की दवा है।",
+      "1-0-1 खाने के बाद, 15 दिन",
+      "Metformin 500 mg. Subah ek, raat ek. Khane ke baad. 30 din.",
+      "B.D. khane ke baad. 15 din ki dawa.",
+      "यह शुगर की गोली है। सुबह और रात एक एक।",
+      "Subah: 1 goli. Raat: 1 goli.",
+      "- Subah ek goli\n- Raat ko ek goli",
+      "Subah ek goli. Yeh sugar ki goli hai. 30 din ki dawa.",
+      "Amlodipine 2.5 mg, subah ek goli.",
+      "T.D.S. khane ke baad.",
+      "sahi hai",
+    ]) {
+      expect(splitMedicines(said, hi), said).toEqual([said]);
+    }
+    expect(splitMedicines("First thing in the morning, one tablet.", en)).toHaveLength(1);
+    expect(splitMedicines("   ", hi)).toEqual([]);
   });
 });
