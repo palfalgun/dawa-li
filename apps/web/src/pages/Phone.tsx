@@ -4,7 +4,6 @@ import {
   RULES,
   SLOTS,
   SLOT_TIME,
-  en,
   getPack,
   slotsOf,
   type AnswerKind,
@@ -16,7 +15,7 @@ import {
   type Spoken,
 } from "@dawa/core";
 import { ApiError, api } from "../api";
-import { Button, Chip, Icon, Said, Shell, slotLabel, useConfig, useDialog } from "../components/ui";
+import { Button, Chip, Icon, Said, Shell, slotLabel, useConfig, useDialog, useLanguage } from "../components/ui";
 import { engines, listen, ringtone, speak, stopSpeaking } from "../voice/speech";
 
 /*
@@ -57,14 +56,19 @@ type Stage =
   | "elsewhere" // an on-screen call is going on that this page is not running
   | "real"; // a real phone is being called
 
+/** The answers that can be given by a tap. */
+const TAPS = ["yes", "later", "repeat", "unwell"] as const;
+
 interface Reply {
   /** What he said. null is silence. */
   text: string | null;
   confidence?: number;
+  /** Set when the answer was tapped: the words sent are the patient's, the button is in the app's language. */
+  tapped?: (typeof TAPS)[number];
 }
 const SILENCE: Reply = { text: null };
 
-type Entry = { id: number; who: "call"; text: string; gloss?: string } | { id: number; who: "patient"; text: string | null; kind?: AnswerKind };
+type Entry = { id: number; who: "call"; text: string; gloss?: string } | { id: number; who: "patient"; text: string | null; kind?: AnswerKind; tapped?: Reply["tapped"] };
 
 interface Result {
   tone: "ok" | "warn" | "danger" | "plain";
@@ -181,6 +185,8 @@ function PatientPhone({ id }: { id: string }) {
   const { config } = useConfig();
   const navigate = useNavigate();
   const dialog = useDialog();
+  // The call is spoken in the patient's language. What this screen shows is in the app's language.
+  const { lang, pack: appPack, shown, labelOf, nameOf } = useLanguage();
 
   const [view, setView] = useState<PatientView | null>(null);
   const [gone, setGone] = useState(false);
@@ -411,7 +417,7 @@ function PatientPhone({ id }: { id: string }) {
         if (step.ended || !step.listen) break;
         const reply = await hear(signal);
         if (signal.aborted) return;
-        const said: Entry = { id: nextId.current++, who: "patient", text: reply.text };
+        const said: Entry = { id: nextId.current++, who: "patient", text: reply.text, tapped: reply.tapped };
         setEntries((list) => [...list, said]);
         setStage("busy");
         step = await api.heard(callId, reply.text, reply.confidence);
@@ -549,6 +555,10 @@ function PatientPhone({ id }: { id: string }) {
 
   const slots = view?.plan ? slotsOf(view.plan) : [];
   const phoneEnd = view?.patient.phone.slice(-4) ?? "";
+  /** A sentence of the call, in the app's language. */
+  const line = (said: { text: string; gloss?: string }) => shown(said.text, said.gloss, view?.patient.label);
+  /** The words on screen are a translation of what is spoken. */
+  const translated = Boolean(view) && lang === "en" && pack.code !== "en";
   const lastLine = entries.reduce<number | undefined>((last, e) => (e.who === "call" ? e.id : last), undefined);
   const time = clock ? clockFace(clock.hhmm) : "--:--";
   const status =
@@ -571,7 +581,7 @@ function PatientPhone({ id }: { id: string }) {
         </div>
         {view ? (
           <p className="text-[0.95rem] text-muted">
-            <span className="native font-[660] text-ink">{view.patient.label}</span> · {pack.name} · keypad phone ending {phoneEnd}
+            <span className="native font-[660] text-ink">{labelOf(view.patient.label)}</span> · <span className="native">{nameOf(pack.code)}</span> · keypad phone ending {phoneEnd}
             {view.patient.callTo === "helper" ? " · a helper picks up" : ""} ·{" "}
             <Link to={`/family/${id}`} className="font-[640] whitespace-nowrap text-teal-deep underline-offset-4 hover:underline">
               Family's view
@@ -582,7 +592,7 @@ function PatientPhone({ id }: { id: string }) {
 
       {/* On a wide screen the phone and the controls stay put while a long call scrolls between them. */}
       <div className="mt-6 grid gap-x-8 gap-y-7 lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_19rem]">
-        <section ref={phoneBox} aria-label="The phone" className="flex scroll-mt-24 flex-col items-center gap-4 lg:sticky lg:top-[5.5rem] lg:self-start">
+        <section ref={phoneBox} aria-label="The phone" className="flex scroll-mt-4 flex-col sm:scroll-mt-24 items-center gap-4 lg:sticky lg:top-[5.5rem] lg:self-start">
           <Handset
             time={time}
             status={status}
@@ -611,6 +621,11 @@ function PatientPhone({ id }: { id: string }) {
 
         <section aria-label="The call" className="min-w-0">
           <h2 className="text-[0.8rem] font-[680] tracking-[0.08em] text-muted uppercase">What the call says</h2>
+          {translated ? (
+            <p className="mt-1 text-[0.86rem] text-muted">
+              The call is spoken in <span className="native">{pack.nativeName}</span>. This screen shows what it says in English.
+            </p>
+          ) : null}
           <div className="mt-3 grid grid-cols-1 gap-3">
             {stage === "ringing" && call ? (
               <div className="animate-rise rounded-card bg-teal px-5 py-5 text-white">
@@ -646,7 +661,7 @@ function PatientPhone({ id }: { id: string }) {
             {entries.map((e) =>
               e.who === "patient" ? (
                 <p key={e.id} className="animate-rise ml-auto w-fit max-w-full rounded-2xl rounded-br-md bg-ink px-4 py-2.5 text-[0.93rem] text-white">
-                  <span className="text-white/65">Heard:</span> <span className="native font-[650]">{e.text ?? "(silence)"}</span>
+                  <span className="text-white/65">{e.tapped ? "Tapped:" : "Heard:"}</span> <span className="native font-[650]">{e.tapped ? appPack.chips[e.tapped] : (e.text ?? "(silence)")}</span>
                   {e.kind ? (
                     <>
                       {" "}
@@ -655,12 +670,11 @@ function PatientPhone({ id }: { id: string }) {
                   ) : null}
                 </p>
               ) : e.id === lastLine ? (
-                <Said key={e.id} text={e.text} gloss={e.gloss} big tone="teal" />
+                <Said key={e.id} text={line(e)} big tone="teal" />
               ) : (
-                <div key={e.id} className="border-l-2 border-line py-0.5 pl-3.5 opacity-65">
-                  <p className="native text-[1rem] font-[560]">{e.text}</p>
-                  {e.gloss && e.gloss !== e.text ? <p className="text-[0.84rem] text-muted">{e.gloss}</p> : null}
-                </div>
+                <p key={e.id} className="native border-l-2 border-line py-0.5 pl-3.5 text-[1rem] font-[560] opacity-65">
+                  {line(e)}
+                </p>
               ),
             )}
 
@@ -684,10 +698,9 @@ function PatientPhone({ id }: { id: string }) {
                 <fieldset disabled={!canAnswer} className="mt-3 min-w-0 disabled:opacity-45">
                   <legend className="sr-only">Answer for the patient</legend>
                   <div className="flex flex-wrap gap-2">
-                    {(["yes", "later", "repeat", "unwell"] as const).map((kind) => (
-                      <Chip key={kind} onClick={() => give({ text: pack.chips[kind] })}>
-                        <span className="native">{pack.chips[kind]}</span>
-                        {pack.code === "en" ? null : <span className="text-[0.8rem] font-[520] text-muted">{en.chips[kind]}</span>}
+                    {TAPS.map((kind) => (
+                      <Chip key={kind} onClick={() => give({ text: pack.chips[kind], tapped: kind })}>
+                        <span className="native">{appPack.chips[kind]}</span>
                       </Chip>
                     ))}
                     <Chip onClick={() => give(SILENCE)} className="border-dashed">
