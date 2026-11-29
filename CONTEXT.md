@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 30 Nov 2026, 1:25 am IST (the place is called the pharmacy on every screen and
-in the README; this file and the code still say "counter" for the same place).
+Last updated: 30 Nov 2026, 2:05 am IST (the idea deck is rewritten around the brief's four
+parts; it waits for Falgun's review, the team and how Wispr Flow was used while building).
 
 ---
 
@@ -663,9 +663,13 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       each voice comes from, and what is built and not built. The home page shows the same
       "try it in a minute" steps in demo mode. `.env.example` now lists `DATA_DIR` and
       `WEB_DIR` too, so it names every setting the server reads.
-      Deck: a 17-page draft (PDF, text first) is written and waits for Falgun's review. It
-      is kept outside the repo until then. Missing from it: how we used Wispr Flow while
-      building, and the team. The pilot plan and the payers in it are a proposal.
+      Deck: rewritten on 30 Nov as 22 pages (PDF, 0.7 MB, text first), in the order the
+      brief asks for: problem and solution, addressable market, third-party dependencies
+      with their cost and availability risks, go-to-market plan. Every price in it is from
+      Sarvam's price pages of November 2026, and the market figures from the surveys in
+      section 11 and LASI Wave 1. It waits for Falgun's review and is kept outside the repo
+      until then. Missing from it: how we used Wispr Flow while building, and the team. The
+      pilot plan, the two payers and the price assumption in it are a proposal.
       Video: a 3-minute script is written, and its whole run was checked as one take in
       Chrome with tapped and typed answers. The recording itself is still to do.
       **29 Nov, night: the screens changed after that check** (C11, C12). The app now opens
