@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 30 Nov 2026, 12:55 am IST (one voice everywhere: the phone on the screen now
-sounds like a real call, and English is spoken in the same voice as Hindi).
+Last updated: 30 Nov 2026, 12:53 am IST (the capsule now comes together instead of apart,
+the home page is wider, and scrolling moves through its three steps).
 
 ---
 
@@ -64,9 +64,9 @@ which are shared.
 **Late on 29 Nov the teammate's session made four changes**, after running the app: one
 language switch for the whole app (section 5.9), a modal in place of the browser's
 pop-ups, the on-screen phone drawn in a hand, and the home page as a landing page, which
-opens on the call's question beside a capsule that opens (section 9). They touch `ui.tsx`, `main.tsx` and all four
-pages, and the teammate pushes them straight to `main`: pull before changing those files
-again.
+opens on the call's question beside a capsule that comes together (section 9). They touch
+`ui.tsx`, `main.tsx` and all four pages, and the teammate pushes them straight to `main`:
+pull before changing those files again.
 
 | Track | Owner | Owns these files |
 | --- | --- | --- |
@@ -364,7 +364,7 @@ apps/web/           React, Vite, Tailwind 4
                           LanguageSwitch and useLanguage (section 5.9), useDialog (the modal)
   src/components/Steps.tsx  the three steps on the home page, with a picture for each
   src/components/TextRotate.tsx  a word that changes in place: the name on the home page
-  src/components/Capsule.tsx  our own drawing of a capsule, which drops in and opens there
+  src/components/Capsule.tsx  our own drawing of a capsule, which comes together there
   src/assets/steps/       those pictures: our own screens, in Hindi and in English
   src/voice/speech.ts     speak() and listen(): Sarvam, or the browser, or captions only
   src/api.ts              every call to the server
@@ -382,11 +382,22 @@ name rests while the pointer is on its line and while the line is off the screen
 that the Tab key brings into view stops it. For someone who has asked their device for
 less movement it never starts.
 
-**The capsule on the home page moves once** (`Capsule.tsx`): it drops in closed, lands on
-its shadow and its cap floats up, in about a second and a half. Where it is not yet on the
-screen, on a phone, it lies there closed, a whole picture, and opens when it is scrolled
-to. It changes neither its size nor its place, so it pushes nothing. With less movement
-asked for it is simply open.
+**One more thing breathes:** the picture of the chosen step grows and shrinks by about one
+part in a hundred, slowly. Not for someone who has asked for less movement.
+
+**The capsule on the home page moves once** (`Capsule.tsx`): its body drops in and lands
+on its shadow, its cap comes down and closes it, and it rests whole, in under two seconds.
+Where it is not yet on the screen, on a phone, it lies there open, a whole picture, and
+closes when it is scrolled to. It changes neither its size nor its place, so it pushes
+nothing. With less movement asked for it is simply whole.
+
+**Scrolling moves through the three steps** (`Steps.tsx`). Where the names and the picture
+stand side by side and all of it fits under the header, the steps stay where they are
+while the page scrolls on, and the choice moves down the list: 01, 02, 03. Pointing and
+tapping still choose; a tap also brings the page's place in step, so that scrolling on
+leads to the step after it. Pointing counts only when the pointer itself moves: names
+that slide under a pointer lying still choose nothing. On a phone, and on a screen too
+short for them (under about 650 px of page), the steps scroll as any page does.
 
 **Three ideas hold it together**
 
@@ -761,13 +772,22 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       asked for, and in live mode: 72 checks. The cutting of a word into letters was
       checked for Hindi, Bengali and Telugu, also the way an older browser cuts them: 26
       checks. **Not checked:** on a real phone, and with a screen reader.
-- [x] **C16 A capsule that drops in and opens, beside the first words** (`Capsule.tsx`,
+- [x] **C16 A capsule that comes together, beside the first words** (`Capsule.tsx`,
       `Home.tsx`). Done 30 Nov, after a preview the teammate brought (the Pestle Pharmacy
       Hero on 21st.dev). The capsule is our own drawing in the app's colours, the pill of
-      our logo made large: no picture is fetched. On a laptop it stands beside the words;
-      on a phone it comes under them. Checked in Chrome at 1280, 1024 and 360 px wide, with
-      less movement asked for, and in live mode: 48 checks. **Not checked:** on a real
-      phone, and in Safari or Firefox.
+      our logo made large: no picture is fetched. At first it dropped in closed and opened,
+      as the preview's does; the teammate found that it left the capsule broken, so now
+      its body drops in and its cap comes down and closes it. On a laptop it stands beside
+      the words; on a phone it comes under them. Checked in Chrome at 1515, 1280, 1024 and
+      360 px wide, with less movement asked for, and in live mode: 74 checks. **Not
+      checked:** on a real phone, and in Safari or Firefox.
+- [x] **C17 A wider home page, and steps that follow the scroll** (`Home.tsx`,
+      `Steps.tsx`). Done 30 Nov, after the teammate ran the app on a wide screen. The home
+      page uses the wide frame, as the phone page does. The pieces of a step's picture join
+      in a little over a second; it was over two, which looked like lag. Scrolling moves
+      the choice down the three steps while they stay put (section 6). Checked in Chrome at
+      1515 by 697 (the teammate's screen), 1280 by 900, 1280 by 600 and 360 px wide, and
+      with less movement asked for: 46 checks, and the home page's 68 still pass.
 
 ### Later
 
@@ -777,15 +797,30 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **30 Nov** The capsule comes together; it does not come apart. It was first built the way
+  the preview's moves: closed, dropping in, then pulled open. The teammate saw it and said
+  the movement was the wrong way round: it left the capsule broken. Now the body drops in
+  and the cap comes down and closes it.
+- **30 Nov** The home page is as wide as the phone page (the wide frame, 76rem). On the
+  teammate's screen, about 1515 px wide, the narrow frame left a third of the screen
+  empty at the sides. The button into the demo now opens a page of the same width.
+- **30 Nov** Scrolling moves through the three steps, and they stay put while it does. The
+  teammate asked for it. They are held only where they fit under the header; elsewhere the
+  page scrolls as before. Pointing and tapping still choose.
+- **30 Nov** Pointing chooses a step only when the pointer itself moves. When the page
+  scrolled, for instance after "See how it works", the names slid under a pointer lying
+  still and the browser reported that as pointing: the step under the pointer was chosen,
+  not the first.
+- **30 Nov** "Request a demo" is still not built. The teammate asked where it was. It
+  waits for one answer: where a request goes (section 10).
 - **30 Nov** The phone on the screen sounds like a phone. Falgun heard that its voice was
   not the voice of the real call. It was the same voice, played bright and full through a
   loudspeaker; it now passes a filter fitted to the recording of a real call (section 6,
   "One voice everywhere"). English is spoken in the same voice as Hindi.
-- **30 Nov** The home page's first screen has a capsule that drops in and opens. The
-  teammate brought a preview, the Pestle Pharmacy Hero by Kedhareswer Naidu (MIT licence),
-  and asked for its medicine picture and the way it moves. We took the idea and the order
-  of the movement: a closed capsule drops, lands on its shadow, and the cap pulls off and
-  floats up. It is credited in its file and in the README.
+- **30 Nov** The home page's first screen has a capsule. The teammate brought a preview,
+  the Pestle Pharmacy Hero by Kedhareswer Naidu (MIT licence), and asked for its medicine
+  picture and the way it moves: a capsule drops in, lands on its shadow, and its two
+  halves move. It is credited in its file and in the README.
 - **30 Nov** The capsule is our own drawing, not the preview's two photographs. Those are
   fetched from their maker's site, the component's own page says to pass in your own
   pictures, and our page must work with no internet. Ours is drawn in the app's colours,
