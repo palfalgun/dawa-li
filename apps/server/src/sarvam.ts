@@ -6,8 +6,8 @@ import { config, enabled } from "./config";
  *   Speech APIs   https://docs.sarvam.ai/api-reference/introduction     key: SARVAM_API_KEY
  *   Voice Agents  https://docs.sarvam.ai/voice-agents/api/introduction  key: SARVAM_AGENT_API_KEY
  *
- * NOT YET TESTED WITH REAL KEYS. The request shapes follow Sarvam's docs as of November 2026.
- * See docs/SARVAM.md for how to set up the agent and test a real call.
+ * Speech is tested with a real key. Real calls are not yet: their request shapes follow
+ * Sarvam's docs as of November 2026. CONTEXT.md, section 7, says how to set up the agent.
  */
 
 const SPEECH = "https://api.sarvam.ai";
@@ -26,10 +26,83 @@ async function fail(res: Response, what: string): Promise<never> {
 
 /* ---------- speech ---------- */
 
+/** When a request has not answered by now, a second one goes out beside it. */
+const SECOND_TRY_MS = 2500;
+/** Everything is given up at this point. Sarvam answers a sentence or a short recording in about a second. */
+const SPEECH_TIMEOUT_MS = 12_000;
+/** How many times a request that fails at once is made. */
+const SPEECH_TRIES = 3;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** "Not now": a rate limit or a busy server. Not an answer, so another try may still get one. */
+class NotNow extends Error {
+  constructor(readonly res: Response) {
+    super(`Sarvam answered ${res.status}`);
+  }
+}
+
+/**
+ * One speech request, made to hold up on a poor connection and a busy service.
+ *
+ *   - It can fail at once: the connection drops, or Sarvam answers 429 (it counts speech
+ *     requests for the whole account, a minute at a time) or 5xx. It is tried again, up to
+ *     SPEECH_TRIES times, after a short wait or the wait Sarvam asks for.
+ *   - It can just hang: a weak Wi-Fi link loses it on the way. When it has not answered
+ *     after a few seconds, a second request goes out beside it and whichever answers first
+ *     is used. Each request has a connection of its own.
+ *   - Nothing waits longer than SPEECH_TIMEOUT_MS.
+ *
+ * Only for speech. Placing a call is never tried twice: the phone might ring twice.
+ */
+async function speech(path: string, init: () => { method: string; headers: Record<string, string>; body: BodyInit }): Promise<Response> {
+  const giveUp = AbortSignal.timeout(SPEECH_TIMEOUT_MS);
+  const attempt = async (): Promise<Response> => {
+    const made = init();
+    // A new connection for each request. A connection kept open between two answers can die
+    // unnoticed on a weak link, and the next request sent down it hangs or fails.
+    const res = await fetch(`${SPEECH}${path}`, { ...made, headers: { ...made.headers, connection: "close" }, signal: giveUp });
+    if (res.status === 429 || res.status >= 500) throw new NotNow(res);
+    return res;
+  };
+  const errors: unknown[] = [];
+  /** The last word when no try got an answer: Sarvam's refusal if there was one, so its reason is reported. */
+  const unanswered = (): Response => {
+    const refusal = errors.find((err): err is NotNow => err instanceof NotNow);
+    if (refusal) return refusal.res;
+    throw errors[0];
+  };
+
+  for (let tries = 1; ; tries++) {
+    const first = attempt();
+    const early = await Promise.race([first.then((res) => ({ res }), (err: unknown) => ({ err })), sleep(SECOND_TRY_MS).then(() => null)]);
+    if (early && "res" in early) return early.res;
+    if (early) {
+      // Failed at once. Wait a little, or as long as Sarvam asks within reason, and try again.
+      errors.push(early.err);
+      if (tries >= SPEECH_TRIES || giveUp.aborted) return unanswered();
+      const asked = early.err instanceof NotNow ? Number(early.err.res.headers.get("retry-after") ?? 0) * 1000 : 0;
+      await sleep(Math.min(2000, Math.max(300 * tries, asked)));
+      continue;
+    }
+    // Still no answer: a second request beside the first.
+    const second = attempt();
+    try {
+      const winner = await Promise.any([first, second]);
+      // the slower answer, if it ever comes, is not needed
+      for (const other of [first, second]) void other.then((res) => (res === winner ? undefined : res.body?.cancel())).catch(() => undefined);
+      return winner;
+    } catch (all) {
+      errors.push(...(all as AggregateError).errors);
+      return unanswered();
+    }
+  }
+}
+
 /** Text to speech. Returns WAV audio. */
 export async function tts(text: string, bcp47: string): Promise<Buffer> {
   if (!enabled.sarvamSpeech) throw new NotConfigured("Sarvam speech");
-  const res = await fetch(`${SPEECH}/text-to-speech`, {
+  const res = await speech("/text-to-speech", () => ({
     method: "POST",
     headers: { "api-subscription-key": config.speech.apiKey!, "content-type": "application/json" },
     body: JSON.stringify({
@@ -40,7 +113,7 @@ export async function tts(text: string, bcp47: string): Promise<Buffer> {
       // a little slower than normal: the listener is old and on a phone
       pace: config.speech.ttsPace,
     }),
-  });
+  }));
   if (!res.ok) await fail(res, "text-to-speech");
   const data = (await res.json()) as { audios?: string[] };
   if (!data.audios?.[0]) throw new Error("Sarvam text-to-speech returned no audio");
@@ -50,18 +123,16 @@ export async function tts(text: string, bcp47: string): Promise<Buffer> {
 /** Speech to text. Accepts what the browser records (WebM) as well as WAV and MP3. */
 export async function stt(audio: ArrayBuffer, contentType: string, bcp47: string): Promise<{ text: string; language?: string }> {
   if (!enabled.sarvamSpeech) throw new NotConfigured("Sarvam speech");
-  const form = new FormData();
   // Chrome records WebM, Safari records MP4. The name tells Sarvam which one it has been sent.
   const ext = /wav/.test(contentType) ? "wav" : /mp4|m4a|aac/.test(contentType) ? "m4a" : /mpeg|mp3/.test(contentType) ? "mp3" : /ogg/.test(contentType) ? "ogg" : "webm";
   // Chrome says "audio/webm;codecs=opus". Sarvam refuses a type with anything after the ";".
   const type = contentType.split(";")[0].trim() || "audio/webm";
-  form.append("file", new Blob([audio], { type }), `speech.${ext}`);
-  form.append("model", config.speech.sttModel);
-  form.append("language_code", bcp47);
-  const res = await fetch(`${SPEECH}/speech-to-text`, {
-    method: "POST",
-    headers: { "api-subscription-key": config.speech.apiKey! },
-    body: form,
+  const res = await speech("/speech-to-text", () => {
+    const form = new FormData();
+    form.append("file", new Blob([audio], { type }), `speech.${ext}`);
+    form.append("model", config.speech.sttModel);
+    form.append("language_code", bcp47);
+    return { method: "POST", headers: { "api-subscription-key": config.speech.apiKey! }, body: form };
   });
   if (!res.ok) await fail(res, "speech-to-text");
   const data = (await res.json()) as { transcript?: string; language_code?: string };

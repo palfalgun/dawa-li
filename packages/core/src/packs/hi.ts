@@ -1,5 +1,6 @@
 import type { Colour, Cue, Purpose, Slot } from "../types";
 import type { Pack } from "./types";
+import { PHONE_WORDS } from "./digits";
 
 /* Hindi. Sentences are short and slow on purpose: the listener is old and on a keypad phone. */
 
@@ -109,6 +110,7 @@ export const hi: Pack = {
 
   counter: {
     askPhone: "मरीज़ का मोबाइल नंबर बोलिए।",
+    phoneSoFar: (digits) => `${digits.split("").join(" ")}। आगे बोलिए।`,
     confirmPhone: (digits) => `${digits.split("").join(" ")}। सही है?`,
     askLanguage: "मरीज़ कौन सी भाषा बोलते हैं?",
     askPehchaan: "मरीज़ दवा कैसे पहचानते हैं?",
@@ -207,6 +209,7 @@ export const hi: Pack = {
       night: ["रात", "रात को", "शाम", "शाम को", "सोते समय", "सोने से पहले", "raat", "shaam", "night", "evening", "bedtime",
         "sham", "rat", "नाइट", "नाईट", "इवनिंग", "ईवनिंग", "बेडटाइम", "डिनर", "dinner", "sone se pehle", "sote samay", "sote waqt", "sote time", "सोते वक्त"],
     },
+    phone: PHONE_WORDS,
     numbers: {
       "शून्य": 0, "जीरो": 0, zero: 0, "0": 0, shunya: 0, sunya: 0,
       "आधी": 0.5, "आधा": 0.5, aadhi: 0.5, aadha: 0.5, half: 0.5, "½": 0.5, adhi: 0.5, aadhee: 0.5, adha: 0.5, "हाफ": 0.5,

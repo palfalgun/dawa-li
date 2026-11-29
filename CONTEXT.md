@@ -5,9 +5,9 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 10:15 pm IST (one language on screen at a time, with one switch
-for the whole app that opens in English; the page asks its questions in a modal, not in a
-browser pop-up. Both are on the `counter` branch.)
+Last updated: 29 Nov 2026, 10:50 pm IST (`counter` now holds `main` as well: the number step
+keeps the digits it has heard and Sarvam speech holds up on a weak connection, with one
+language on screen at a time and the page's questions asked in a modal).
 
 ---
 
@@ -111,6 +111,12 @@ The task list for each track is in section 8.
 
 1. Patient's mobile number, said aloud, read back, confirmed. Then what the family calls
    the patient ("Papa", "Maa"), by a tap.
+   - The number can be said in one go or in parts. The page keeps the digits it has heard,
+     says them back ("9 8 7 6 5. Aage boliye.") and listens for the rest. The whole number
+     said again takes the place of a part; "galat" drops the part.
+   - It reads digits in Hindi or English, "double seven", "triple nine", and pairs
+     ("ninety eight"), with or without "+91" or "0" in front (`phoneDigits`, `wholeNumber`).
+   - More digits than a number has are never cut to fit: the number is asked for again.
 2. Patient's language.
 3. **Pehchaan:** "How does the patient recognise medicines?" (section 5.6).
 4. For each medicine, up to five:
@@ -317,21 +323,23 @@ packages/core/      the brain: plain functions, no network, no browser. Shared b
   src/api.ts          what the server sends to the pages
   src/packs/hi.ts     Hindi: every sentence said and every word listened for
   src/packs/en.ts     English: same, and what a Hindi call says when the app is set to English
+  src/packs/digits.ts the words a phone number is said in, shared by every language
   src/text.ts         folds Hindi spelling variants so matching is reliable
+  src/phone.ts        a phone number said aloud -> digits      (phoneDigits, wholeNumber)
   src/parse.ts        medicine giver's words -> doses          (parseDose, splitMedicines, applyTimeAnswer)
   src/cues.ts         pehchaan                                 (CUE_OPTIONS, clashes, fitsBox, nextCount)
   src/classify.ts     patient's words -> one of five kinds     (classify, confirms, wantsMore)
   src/callFlow.ts     the reminder and practice calls          (begin, onHeard, judge, callScript)
   src/counterFlow.ts  the conversation at the counter          (counterStart, counterAnswer, counterPlan)
   src/schedule.ts     dates, supply, tablets left
-  test/               215 tests: sentences in Hindi and English, call paths, the counter conversation
+  test/               232 tests: sentences in Hindi and English, call paths, the counter conversation
 apps/server/        Hono server, bundled into one file
   src/config.ts       settings from environment variables, all optional
   src/store.ts        data in one JSON file, the clock, the sample patient
   src/engine.ts       runs calls and the schedule; real calls through Sarvam
   src/sarvam.ts       everything that talks to Sarvam
   src/app.ts          the HTTP API, and serving the built pages
-  test/api.test.ts    28 tests: a morning dose end to end with no keys; real calls with Sarvam stubbed; live mode
+  test/api.test.ts    30 tests: a morning dose end to end with no keys; real calls with Sarvam stubbed; live mode
 apps/web/           React, Vite, Tailwind 4
   src/pages/          Home, Counter, Family, Phone (all built)
   src/components/ui.tsx   Shell, Button, Chip, Said, MicButton, CueMark, MedicineCard,
@@ -418,6 +426,29 @@ at most 2 MB. A page that is refused falls back to the browser's own speech.
 otherwise the browser's own speech (Chrome and Edge; Firefox cannot listen), otherwise
 captions with tap and type. Every question must also be answerable by tapping.
 
+**How the page listens through Sarvam** (`listenWithSarvam`). It records one answer and
+sends it to our server, which sends it to Sarvam.
+
+- The recording ends at a pause: about a second after a "sahi hai", about two seconds
+  after a phone number or a medicine, which are said with pauses (`PAUSE_MS` in
+  `pages/Counter.tsx`).
+- "Speech" is whatever is clearly louder than the room was a moment before, not louder
+  than one fixed number, so a quiet microphone and a noisy room both work.
+- The recording is small (24 kbit/s), so it gets through a weak connection.
+- The microphone button shows how loud the microphone is while it listens, and says
+  "Reading what you said…" while Sarvam works.
+- When no words come back the page says which it was, and waits for a tap: nothing was
+  heard, or the speech service did not answer. It never goes quiet.
+- After two requests in a row that Sarvam did not answer, the browser's own listening
+  takes over for a minute.
+
+**How our server asks Sarvam for speech** (`speech` in `sarvam.ts`). A request that fails at
+once is made up to three times (Sarvam allows 60 speech requests a minute for the whole
+account, and answers 429 beyond that). When no answer has come after 2.5 seconds, a second
+request goes out beside the first and whichever answers first is used. Each request has a
+connection of its own: one kept open between two answers can die unnoticed on a weak link.
+Nothing waits longer than 12 seconds. Placing a call is never tried twice.
+
 **When the microphone fails.** If `listen()` comes back empty within about a second, the
 microphone is missing or blocked. The page must then wait for a tap or typed answer; it
 must not treat that as the patient staying silent. The same holds while the browser is
@@ -461,6 +492,22 @@ agent runs the call; it does not decide whether a dose counts.
 **Cost** (Sarvam's pricing page, Nov 2026): ₹3.50 per started minute of call, plus ₹0.20
 per 30 seconds on a Sarvam number. A reminder under a minute is about ₹3.90.
 
+**Creating the agent from Claude Code.** Sarvam has a connector (an MCP server) at
+`https://mcp.sarvam.ai/voice-agents`, with sign-in in the browser and no key to paste:
+`claude mcp add --transport http sarvam-voice-agents https://mcp.sarvam.ai/voice-agents`,
+then `/mcp`, `sarvam-voice-agents`, **Authenticate**. A session can then create the agent,
+set its prompt and variables, and commit a version, in the workspace of the account that
+signed in. The sign-in lasts a day. Our server still needs the agent API key from the
+dashboard to place calls.
+
+**The whole counter by voice, 29 Nov evening.** Run in Chrome through Sarvam, with Sarvam's
+own voice played into the page as the microphone: a number in one go, in two halves and in
+parts, then two medicines up to a saved plan. Sarvam wrote every way of saying a number as
+digits ("double seven", pairs, Hindi, English). Fifteen medicine instructions were heard
+and read correctly, among them "BD" (Sarvam writes "बीड़ी"), "one zero one" (it writes
+"101"), a weekly medicine, which was left out, and three medicines in one go.
+**Not checked:** a person's own voice in a real room.
+
 **Status: speech tested with a real key on 29 Nov; real calls not yet tested.** Sarvam's
 speech-to-text gives no confidence number, so the "unsure yes is asked again" rule only
 acts with the browser's own recogniser. Checked again
@@ -500,6 +547,8 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       Ready and waiting for the agent keys: the server refuses a real call to the sample
       patient, the phone page has a "Ring the real phone" switch, and tests cover a real
       call with Sarvam stubbed.
+      29 Nov evening: the agent can be created from Claude Code through Sarvam's connector
+      (section 7). The connector is added to Falgun's Claude Code; it waits for Falgun to sign in.
 - [ ] **P4 Docker check:** fresh clone, no `.env`, `docker compose up --build`, on a laptop.
       Docker is not installed on Falgun's laptop. Checked the same steps without it: a
       clean copy, `npm ci`, `npm run build`, then only `dist` started with no `.env`. The
@@ -517,7 +566,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       building, and the team. The pilot plan and the payers in it are a proposal.
       Video: a 3-minute script is written, and its whole run was checked as one take in
       Chrome with tapped and typed answers. The recording itself is still to do.
-      **29 Nov, night: the screens changed after that check** (C10, C11). The app now opens
+      **29 Nov, night: the screens changed after that check** (C11, C12). The app now opens
       in English, so a script that speaks or dictates Hindi at the counter must first choose
       हिन्दी at the top right, and the answers to tap read "Yes", not "हाँ", until it does.
       Run the script once more before recording. The README's steps and its three pictures
@@ -529,6 +578,10 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       keys. Later that day: a counter PIN (`COUNTER_PIN`), checked in Chrome on a
       phone-sized screen. Not done: hosting it on an `https` address, which needs an
       account with a host.
+- [x] **P9 Speech that holds up on a weak connection** (`sarvam.ts`, `voice/speech.ts`).
+      Done 29 Nov evening, after answers were lost on a weak Wi-Fi link: section 6 says how
+      the page listens and how the server asks Sarvam. Thirty requests in a row came back,
+      and a whole plan was recorded by voice with one dropped answer said again.
 - [ ] **P8 Live link** (optional, a small bonus). `render.yaml` deploys the demo to Render's
       free plan in demo mode with no keys: open the link in the README, sign in, confirm.
       Then set the repository variable `LIVE_URL` to the address, and
@@ -577,11 +630,16 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       with a note; one that cannot be read is asked for again while the others wait. Words
       with no full stops and no "agli dawa" cannot be split: the page asks again.
 
-- [x] **C10 One language on screen** (`ui.tsx`, `main.tsx`, all four pages). Done 29 Nov,
+- [x] **C10 A number said in parts** (`phone.ts`, `counterFlow.ts`, `Counter.tsx`). Done
+      29 Nov evening. A number said in two halves with a pause was heard as five digits,
+      "not understood", and asked for again from the start. Now the page listens through
+      the pause, keeps what it has heard, shows the ten places filling up, and says the
+      part back. Checked by voice in Chrome through Sarvam (section 7).
+- [x] **C11 One language on screen** (`ui.tsx`, `main.tsx`, all four pages). Done 29 Nov,
       on the `counter` branch: section 5.9. Checked in Chrome on a laptop-sized screen and
       at 360 px, in both languages, with a scripted microphone: 90 checks. Not checked by
       ear, and not on a real phone.
-- [x] **C11 Questions asked in a modal** (`useDialog` in `ui.tsx`, `Phone.tsx`,
+- [x] **C12 Questions asked in a modal** (`useDialog` in `ui.tsx`, `Phone.tsx`,
       `Counter.tsx`). Done 29 Nov, on the `counter` branch: "Reset the demo?", "Start
       again?" and the counter PIN at save no longer use the browser's own pop-up. Checked
       in Chrome at both sizes, in demo mode and in live mode with a PIN: 68 checks.
@@ -606,6 +664,23 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
   question is said again.
 - **29 Nov** On a phone the header takes two rows (name and language, then the links), so
   it no longer stays on top while the page scrolls. On a wider screen it still does.
+- **29 Nov** First a website that works by voice from start to finish, for the video. Wispr
+  Flow comes after that. With the Sarvam key set, Sarvam hears the counter.
+- **29 Nov** The number step keeps the digits it has heard. A number said in parts is added
+  to, said back and shown; it is not thrown away and asked for again. The page also waits
+  through a pause of about two seconds, because people say a number in two halves.
+- **29 Nov** A number is never cut to fit. Ten digits, or ten with "0" or "91" in front, are
+  a number; anything longer is asked for again. Before, the last ten digits of a longer
+  number were kept and read back.
+- **29 Nov** One new spoken sentence, for part of a number: "9 8 7 6 5। आगे बोलिए।" and
+  "9 8 7 6 5. Go on." (`counter.phoneSoFar` in the packs).
+- **29 Nov** When the page listened and got no words, it says so: "Nothing was heard", or
+  "the speech service did not answer". Before, the microphone button just went back to
+  "Tap to speak".
+- **29 Nov** A speech request to Sarvam is tried up to three times, a second one goes out
+  beside a slow one, each has its own connection, and nothing waits longer than 12 seconds.
+  Found on a weak Wi-Fi link: a connection kept open between two answers died unnoticed,
+  and the next recording hung for up to a minute.
 - **29 Nov** A live counter can ask for a PIN (`COUNTER_PIN`), and in live mode a real phone
   is rung only when one is set. A saved plan makes the server call a number every day, so
   with a counter anyone can use, anyone could have made it ring a stranger. Demo mode
@@ -739,6 +814,11 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - The patient's name is stored once, in the language of the calls. Should the plan carry it
   in each language instead, so that no page has to look it up? That changes `patient.label`,
   which the server and the calls use.
+- Nobody has spoken to the counter through Sarvam in a real room yet. The checks on 29 Nov
+  played Sarvam's own voice into the page. Does a quiet voice across a counter get through?
+- The page says part of a number back ("9 8 7 6 5. Aage boliye."). If a microphone hears
+  that, the page takes the same digits as a repeat and does not add them twice. Is that
+  enough in a real room?
 - How long does Sarvam's KYC for a rented number take?
 - A medicine that is not daily is left out with "not understood" and a note on screen.
   Should it get a spoken sentence of its own in the packs? It needs Hindi wording both
@@ -777,7 +857,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 ```bash
 npm install          # once
 npm run dev          # server on :8080 and pages on :5173, both reloading
-npm test             # 243 tests
+npm test             # 262 tests
 npm run typecheck
 npm run build        # dist/server.mjs and dist/public
 npm start            # run the build on :8080
