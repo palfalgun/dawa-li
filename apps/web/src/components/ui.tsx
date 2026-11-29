@@ -24,6 +24,39 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
 
 export const useConfig = () => useContext(ConfigContext);
 
+/* ---------- the plan this browser recorded ---------- */
+
+const MINE = "dawa.patient";
+
+/** Remembers the plan last saved from this browser, so the person who recorded it can find its pages again. */
+export function rememberPatient(id: string) {
+  try {
+    localStorage.setItem(MINE, id);
+  } catch {
+    // a private window: the links shown after saving still work
+  }
+}
+
+export function rememberedPatient(): string | null {
+  try {
+    return localStorage.getItem(MINE);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whose phone and family pages the links lead to. Demo mode has a sample patient to show.
+ * Live, there is none: it is the plan on the page that is open, or the one this browser
+ * recorded, or nobody yet.
+ */
+export function usePatientLinks(): string | null {
+  const { config } = useConfig();
+  const { pathname } = useLocation();
+  if (!config || config.demoMode) return "sample";
+  return pathname.match(/^\/(?:phone|family)\/([^/]+)/)?.[1] ?? rememberedPatient();
+}
+
 /* ---------- icons ---------- */
 
 const PATHS = {
@@ -68,14 +101,18 @@ export function Brand() {
   );
 }
 
-const NAV = [
-  { to: "/counter", label: "Counter" },
-  { to: "/phone/sample", label: "Phone", match: "/phone" },
-  { to: "/family/sample", label: "Family", match: "/family" },
-];
-
 export function Shell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   const { pathname } = useLocation();
+  const patient = usePatientLinks();
+  const NAV: Array<{ to: string; label: string; match?: string }> = [
+    { to: "/counter", label: "Counter" },
+    ...(patient
+      ? [
+          { to: `/phone/${patient}`, label: "Phone", match: "/phone" },
+          { to: `/family/${patient}`, label: "Family", match: "/family" },
+        ]
+      : []),
+  ];
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 border-b border-line/70 bg-paper/90 backdrop-blur">

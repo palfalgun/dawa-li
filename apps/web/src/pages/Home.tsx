@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { PatientSummary } from "@dawa/core";
 import { api } from "../api";
-import { Icon, ServicePills, Shell } from "../components/ui";
+import { Icon, ServicePills, Shell, usePatientLinks } from "../components/ui";
 
 const DOORS = [
   {
@@ -37,6 +37,9 @@ export function Home() {
     api.patients().then(setPatients).catch(() => {});
   }, []);
   const others = patients.filter((p) => p.id !== "sample");
+  // Demo mode shows the sample patient. Live, the doors lead to the plan this browser recorded, once there is one.
+  const patient = usePatientLinks();
+  const doors = DOORS.map((d) => (d.to === "/counter" ? d : patient ? { ...d, to: d.to.replace("sample", patient) } : { ...d, to: "/counter", cta: "Record a plan first" }));
 
   return (
     <Shell>
@@ -51,9 +54,9 @@ export function Home() {
       </section>
 
       <section className="mt-9 grid gap-4 md:grid-cols-3">
-        {DOORS.map((d, i) => (
+        {doors.map((d, i) => (
           <Link
-            key={d.to}
+            key={d.title}
             to={d.to}
             className="group flex flex-col rounded-card border border-line bg-white p-6 transition-[border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-teal"
           >

@@ -34,7 +34,7 @@ import {
   type Slot,
 } from "@dawa/core";
 import { ApiError, api } from "../api";
-import { Button, Chip, CueMark, Icon, MedicineCard, MicButton, Said, Shell, slotLabel } from "../components/ui";
+import { Button, Chip, CueMark, Icon, MedicineCard, MicButton, Said, Shell, rememberPatient, slotLabel, useConfig } from "../components/ui";
 import { engines, listen, speak, stopSpeaking } from "../voice/speech";
 
 /*
@@ -203,6 +203,7 @@ export function Counter() {
   /** True while dictated words sit in the box, about to be sent. */
   const [landing, setLanding] = useState(false);
   const [saving, setSaving] = useState<Saving>({ status: "idle" });
+  const { config } = useConfig();
 
   // The newest state, for answers that arrive from a listener started on an earlier render.
   const convRef = useRef<CounterState | null>(null);
@@ -302,6 +303,7 @@ export function Counter() {
     try {
       const { patientId } = await api.savePlan(plan);
       setSaving({ status: "saved", patientId });
+      rememberPatient(patientId);
       apply(counterSaved);
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "The server could not be reached. Check the connection and try again.";
@@ -357,7 +359,8 @@ export function Counter() {
   const reading = conv.step === "final" && !conv.readOut;
   const busy = saving.status === "saving";
   const canAnswer = conv.say.length > 0 && conv.step !== "saved" && !reading;
-  const sample = busy ? null : sampleFor(conv, pack);
+  // Sample answers are for showing the page with no microphone. A live counter has none.
+  const sample = busy || !config?.demoMode ? null : sampleFor(conv, pack);
   const say = (line: CounterLine) => renderCounterLine(line, pack);
   const tap = (answer: CounterAnswer, text: string) => submit(answer, { text, how: "Tapped" });
   const tapSaid = (text: string) => submit({ said: text }, { text, how: "Tapped" });

@@ -18,7 +18,7 @@ import {
   type Slot,
 } from "@dawa/core";
 import { ApiError, api } from "../api";
-import { CueMark, Icon, Shell, slotLabel } from "../components/ui";
+import { CueMark, Icon, Shell, slotLabel, useConfig } from "../components/ui";
 
 /*
  * What the family sees: today's doses, alerts, how long the tablets last, and the calls.
@@ -130,6 +130,8 @@ export function Family() {
   const { id = "" } = useParams();
   const [view, setView] = useState<PatientView | null>(null);
   const [problem, setProblem] = useState<"missing" | "offline" | null>(null);
+  // Only demo mode has a sample patient to point to.
+  const demo = useConfig().config?.demoMode ?? false;
 
   useEffect(() => {
     let alive = true;
@@ -162,7 +164,13 @@ export function Family() {
     return (
       <Shell>
         <Empty title="No patient here">
-          This link does not match a saved plan. <Go to="/counter">Record a plan at the counter</Go>, or <Go to="/family/sample">see the sample patient</Go>.
+          This link does not match a saved plan. <Go to="/counter">Record a plan at the counter</Go>
+          {demo ? (
+            <>
+              , or <Go to="/family/sample">see the sample patient</Go>
+            </>
+          ) : null}
+          .
         </Empty>
       </Shell>
     );

@@ -795,11 +795,13 @@ function PatientPhone({ id }: { id: string }) {
               <p className="mt-4 border-t border-line pt-3 text-[0.86rem] text-muted">Real phone calls: key not set</p>
             ) : null}
 
-            <div className="mt-3 border-t border-line pt-2">
-              <Button look="ghost" onClick={() => void reset()} className="-ml-3">
-                <Icon name="refresh" size={17} /> Reset demo
-              </Button>
-            </div>
+            {config?.demoMode ? (
+              <div className="mt-3 border-t border-line pt-2">
+                <Button look="ghost" onClick={() => void reset()} className="-ml-3">
+                  <Icon name="refresh" size={17} /> Reset demo
+                </Button>
+              </div>
+            ) : null}
           </div>
         </aside>
       </div>
