@@ -5,7 +5,9 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 30 Nov 2026, 2:50 am IST (at the pharmacy, "Tap to speak" leads into Wispr
+Last updated: 30 Nov 2026, 3:10 am IST (the demo call is spoken exactly as the rest of the
+app, with no phone-line filter, at the agent's pace, and every sentence is made ahead. At the
+pharmacy, "Tap to speak" leads into Wispr
 Flow where the page has no microphone of its own. The idea deck has its team page and a confirmed
 go-to-market plan; it still waits for a true line on how Wispr Flow was used. The phone page
 leads a first visitor one step at a time, with every control behind "All controls", and
@@ -554,10 +556,17 @@ speech for the same sentences:
   full. The call leaves 0.3 to 0.5 seconds between two sentences, where the pages left
   none. And English was spoken with `aparna_en_companion`, which is pitched at 172 Hz and
   sounds like somebody else.
-- So: every language is spoken with `aparna_hi_customer`; a quarter of a second follows
-  each sentence; and **the phone page plays its speech through a phone line** (`phoneLine`
-  in `voice/speech.ts`: high-pass 300 Hz, a shelf of -8 dB from 2.4 kHz, low-pass 3.6 and
-  4.2 kHz, fitted to the recording). The counter is a page, not a phone, and plays it plain.
+- So: every language is spoken with `aparna_hi_customer`, at the agent's pace (1.1), and a
+  quarter of a second follows each sentence. Every page plays it the same way. (For a few
+  hours on 30 Nov the phone page played it through a filter fitted to a phone line. Falgun
+  heard the demo call as a different voice from the rest of the app, so it was taken out.)
+- **Every sentence is made ahead** (`voice.ts` on the server). When the server starts, it
+  asks Sarvam for every sentence any plan's calls can say (`callSentences`) and the
+  pharmacy's fixed questions in both languages (`counterSentences`), one every 1.5 seconds,
+  and keeps each on disk (`data/tts`). A newly saved plan's sentences are made first. So a
+  demo call never waits for Sarvam, and never falls back to the browser's voice halfway
+  through. What depends on what was said at the pharmacy (a number said back, a medicine
+  read back) is made when it is first said, and kept.
 - What is still not the same: Sarvam's calling agent uses a speech model its public service
   does not offer by name (the service takes `bulbul:v3` and `bulbul:v4-flash` only), so the
   two may differ a little in how a sentence is said. With no keys the browser's own voice
@@ -583,7 +592,7 @@ either. `listenOnce` in `pages/Phone.tsx` does both checks and can be copied.
 | We use | For | Key |
 | --- | --- | --- |
 | Speech-to-text `saaras:v4`, `POST api.sarvam.ai/speech-to-text` | Listening at the counter and on the on-screen phone | `SARVAM_API_KEY` |
-| Text-to-speech `bulbul:v4-flash`, `POST api.sarvam.ai/text-to-speech` | Speaking, in the same woman's voice as a real call (`aparna_hi_customer`, for every language), at the voice's own speed. Each sentence is cached on disk, so it is paid for once | `SARVAM_API_KEY` |
+| Text-to-speech `bulbul:v4-flash`, `POST api.sarvam.ai/text-to-speech` | Speaking, in the same woman's voice as a real call (`aparna_hi_customer`, for every language), at the calling agent's pace (1.1). Each sentence is made ahead or when first said, and kept on disk, so it is paid for once | `SARVAM_API_KEY` |
 | Voice Agents, instant outbound call | A real call to a real phone | `SARVAM_AGENT_API_KEY` and five ids |
 
 **How a real call works.** Our server sends Sarvam every sentence the agent may say, as
@@ -871,6 +880,11 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **30 Nov** One sound everywhere: the demo call is played as the pharmacy page is, with no
+  phone-line filter, and the pages speak at the agent's pace, 1.1, not 1. Falgun heard the
+  demo call as a different voice from the agent and from the rest of the app. Every
+  sentence the calls and the pharmacy's questions need is made ahead and kept on disk, so
+  each is paid for once and none waits for Sarvam (section 6, "One voice everywhere").
 - **30 Nov** At the pharmacy, "Tap to speak" leads into Wispr Flow where the page has no
   microphone of its own. Falgun tried the page on a phone at the laptop's address: the page
   got no microphone there, and Flow's bubble showed only once the text box was tapped. A
@@ -914,8 +928,8 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
   the edge of a laptop's screen. Its words and its order on a phone are unchanged.
 - **30 Nov** The phone on the screen sounds like a phone. Falgun heard that its voice was
   not the voice of the real call. It was the same voice, played bright and full through a
-  loudspeaker; it now passes a filter fitted to the recording of a real call (section 6,
-  "One voice everywhere"). English is spoken in the same voice as Hindi.
+  loudspeaker; it then passed a filter fitted to the recording of a real call (taken out
+  again later that night, see above). English is spoken in the same voice as Hindi.
 - **30 Nov** The home page's first screen has a capsule. The teammate brought a preview,
   the Pestle Pharmacy Hero by Kedhareswer Naidu (MIT licence), and asked for its medicine
   picture and the way it moves: a capsule drops in, lands on its shadow, and its two
