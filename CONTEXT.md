@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 29 Nov 2026, 5:44 pm IST (live mode: `DEMO_MODE=false` now runs the app as it
-would run for real, with nothing made up).
+Last updated: 29 Nov 2026, 5:58 pm IST (why Wispr Flow, and that the product stays a website;
+live mode is `DEMO_MODE=false`).
 
 ---
 
@@ -237,6 +237,13 @@ this repo):
     digits and makes lists. On Android this cannot be switched off.
   - It is free with a weekly word limit. Pro in India is ₹400 a month, or ₹320 a month
     billed yearly.
+
+**Why Flow at the counter.** A medicine counter is busy and loud, and the medicine giver
+says more than the doses: greetings, asides, corrections. Flow is the layer that listens
+through that and writes down clean words. Our own rules then turn those words into doses,
+and the read-back and "sahi hai" stay the check on both. The product itself stays a
+website, with everything in it that an app would have. We do not build an app of our own:
+Flow is the one app on the device, and it types into our page.
 
 **How we use it**
 
@@ -516,6 +523,9 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **29 Nov** The product stays a website, and we build no app of our own. Wispr Flow is the
+  listening layer at the counter, because the counter is busy and the medicine giver says
+  much that is not about the doses (section 5.8).
 - **29 Nov** `DEMO_MODE=false` is live mode: the app as it would run for real, with nothing
   made up (section 6). Demo mode stays the default, because the judges start the repo
   with no keys and need something to see.
@@ -620,6 +630,8 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 - The phone-number box has a number keypad, where Flow's bubble is expected to hide. Keep
   the keypad, or let Flow dictate the number too?
 - Which device runs Flow for the demo? There is no Linux app, and Falgun's laptop is Linux.
+- Whose device has Flow at a real counter: the counter's own phone or computer, set up
+  once, or each family's phone? A family is unlikely to install an app while in the queue.
 - Will the organisers give teams Flow API keys for the finale?
 - Where is the live link hosted? Live mode needs an `https` address, and any host that
   runs a Docker container gives one. On a public link the Sarvam key can be spent by
