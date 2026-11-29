@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 30 Nov 2026, 2:05 am IST (the idea deck is rewritten around the brief's four
-parts; it waits for Falgun's review, the team and how Wispr Flow was used while building).
+Last updated: 30 Nov 2026, 2:25 am IST (the idea deck has its team page and a confirmed
+go-to-market plan; it still waits for a true line on how Wispr Flow was used).
 
 ---
 
@@ -667,9 +667,10 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
       brief asks for: problem and solution, addressable market, third-party dependencies
       with their cost and availability risks, go-to-market plan. Every price in it is from
       Sarvam's price pages of November 2026, and the market figures from the surveys in
-      section 11 and LASI Wave 1. It waits for Falgun's review and is kept outside the repo
-      until then. Missing from it: how we used Wispr Flow while building, and the team. The
-      pilot plan, the two payers and the price assumption in it are a proposal.
+      section 11 and LASI Wave 1. It is kept outside the repo. Falgun confirmed the pilot
+      plan, the two payers and the price assumption on 30 Nov, and gave the team's roles,
+      so the deck has a team page (23 pages now). Still missing: how we used Wispr Flow
+      while building, which the deck will say only if it is true, and a run with Flow itself.
       Video: a 3-minute script is written, and its whole run was checked as one take in
       Chrome with tapped and typed answers. The recording itself is still to do.
       **29 Nov, night: the screens changed after that check** (C11, C12). The app now opens
