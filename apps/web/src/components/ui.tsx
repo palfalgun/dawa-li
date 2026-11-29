@@ -207,7 +207,7 @@ export function Shell({ children, wide = false }: { children: ReactNode; wide?: 
   const { pathname } = useLocation();
   const patient = usePatientLinks();
   const NAV: Array<{ to: string; label: string; match?: string }> = [
-    { to: "/counter", label: "Counter" },
+    { to: "/counter", label: "Pharmacy" },
     ...(patient
       ? [
           { to: `/phone/${patient}`, label: "Phone", match: "/phone" },

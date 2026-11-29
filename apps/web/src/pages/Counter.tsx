@@ -327,9 +327,9 @@ export function Counter() {
       // The PIN this tab remembers is missing or no longer right. Ask for it, then save: nothing recorded is lost.
       if (err instanceof ApiError && err.code === "pin_required") {
         const pin = await dialog.ask({
-          title: "Enter the counter PIN",
-          body: "The plan is ready to save, and nothing you recorded is lost. The PIN is with the counter's staff.",
-          label: "Counter PIN",
+          title: "Enter the pharmacy PIN",
+          body: "The plan is ready to save, and nothing you recorded is lost. The PIN is with the pharmacy's staff.",
+          label: "Pharmacy PIN",
           confirm: "Save the plan",
           secret: true,
           numeric: true,
@@ -784,7 +784,7 @@ export function Counter() {
                   onClick={() => tap({ familyChecked: true }, "I checked it against the prescription")}
                   className="justify-self-start rounded-2xl px-1 py-1 text-left text-[0.92rem] font-[600] text-muted underline decoration-ink/25 underline-offset-4 hover:text-ink"
                 >
-                  The counter is busy. I checked it against the prescription.
+                  The pharmacy is busy. I checked it against the prescription.
                 </button>
               ) : null}
             </fieldset>
@@ -844,10 +844,10 @@ function StartScreen({ onStart, needsPin, onUnlock }: { onStart: () => void; nee
   return (
     <Shell>
       <section className="max-w-[42rem]">
-        <p className="text-[0.86rem] font-[680] tracking-[0.08em] text-teal uppercase">Once a month · at the medicine counter</p>
+        <p className="text-[0.86rem] font-[680] tracking-[0.08em] text-teal uppercase">Once a month · at the pharmacy</p>
         <h1 className="mt-3 text-[clamp(2rem,1.4rem+2.8vw,3.2rem)] leading-[1.05] font-[780] tracking-[-0.03em]">Record the plan by voice</h1>
         <p className="mt-4 text-[clamp(1.05rem,1rem+0.3vw,1.2rem)] leading-relaxed text-muted">
-          Hold this phone at the counter. The medicine giver explains each medicine aloud, as they already do. The page reads everything back, and saves only after "sahi hai".
+          Hold this phone at the pharmacy. The medicine giver explains each medicine aloud, as they already do. The page reads everything back, and saves only after "sahi hai".
         </p>
 
         <ol className="mt-7 grid gap-2.5">
@@ -877,9 +877,9 @@ function StartScreen({ onStart, needsPin, onUnlock }: { onStart: () => void; nee
         {needsPin ? (
           <form onSubmit={tryPin} className="mt-7 max-w-[26rem] rounded-card border border-line bg-white px-5 py-4">
             <label htmlFor="counter-pin" className="block text-[1rem] font-[680]">
-              Counter PIN
+              Pharmacy PIN
             </label>
-            <p className="mt-1 text-[0.9rem] leading-relaxed text-muted">This counter is in real use: a saved plan makes the patient's phone ring every day. The PIN is with the counter's staff.</p>
+            <p className="mt-1 text-[0.9rem] leading-relaxed text-muted">This pharmacy page is in real use: a saved plan makes the patient's phone ring every day. The PIN is with the pharmacy's staff.</p>
             <div className="mt-3 flex gap-2">
               <input
                 id="counter-pin"

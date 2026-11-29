@@ -22,5 +22,5 @@ serve({ fetch: app.fetch, port: config.port, hostname: "0.0.0.0" }, (info) => {
   console.log(`  clock:        ${config.demoMode ? "demo (frozen, moved by hand)" : "live"}`);
   console.log(`  speech:       ${enabled.sarvamSpeech ? "Sarvam" : "browser (SARVAM_API_KEY not set)"}`);
   console.log(`  phone calls:  ${enabled.sarvamCalls ? "Sarvam Voice Agents" : "on-screen phone (Sarvam agent keys not set)"}`);
-  if (!config.demoMode) console.log(`  counter:      ${config.counterPin ? "asks for the PIN" : "open to anyone (COUNTER_PIN not set), so no real phone is rung"}`);
+  if (!config.demoMode) console.log(`  pharmacy:     ${config.counterPin ? "asks for the PIN" : "open to anyone (COUNTER_PIN not set), so no real phone is rung"}`);
 });

@@ -5,8 +5,8 @@ coding session reads it before doing anything. Whoever changes a decision, a dat
 route, a setting, the folder layout or the status of a task updates this file in the same
 commit, and adds a line to section 9.
 
-Last updated: 30 Nov 2026, 12:53 am IST (the capsule now comes together instead of apart,
-the home page is wider, and scrolling moves through its three steps).
+Last updated: 30 Nov 2026, 1:25 am IST (the place is called the pharmacy on every screen and
+in the README; this file and the code still say "counter" for the same place).
 
 ---
 
@@ -111,6 +111,13 @@ The task list for each track is in section 8.
 - **Helper (optional):** someone at home who gives the medicine. Calls can go to them.
 
 ### 5.2 At the counter
+
+**On screen this place is the pharmacy.** The menu says "Pharmacy", the home page says
+"Hospital pharmacy", and every sentence the pages and the README show says "at the
+pharmacy", "the pharmacy page" and "pharmacy PIN". The code, the page's address
+(`/counter`), the setting `COUNTER_PIN`, the picture `docs/screens/counter.png`, the name
+of the track and the rest of this file still say "counter". They mean the same place.
+Write "pharmacy" in anything a user reads.
 
 1. Patient's mobile number, said aloud, read back, confirmed. Then what the family calls
    the patient ("Papa", "Maa"), by a tap.
@@ -797,6 +804,10 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
 
 ## 9. Decisions (newest first)
 
+- **30 Nov** The place where the plan is recorded is called the **pharmacy** in everything a
+  user reads. Falgun found "Counter" in the menu hard to place: without "medicine" before
+  it, it does not say where the patient collects the tablets. Names in the code and the
+  page's address were left as they are, so nothing else moves (section 5.2).
 - **30 Nov** The capsule comes together; it does not come apart. It was first built the way
   the preview's moves: closed, dropping in, then pulled open. The teammate saw it and said
   the movement was the wrong way round: it left the capsule broken. Now the body drops in
