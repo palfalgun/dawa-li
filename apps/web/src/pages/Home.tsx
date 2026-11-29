@@ -1,8 +1,22 @@
-import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { PatientSummary } from "@dawa/core";
 import { api } from "../api";
+import counterEn from "../assets/steps/counter-en.jpg";
+import counterHi from "../assets/steps/counter-hi.jpg";
+import familyEn from "../assets/steps/family-en.jpg";
+import familyHi from "../assets/steps/family-hi.jpg";
+import phone from "../assets/steps/phone.jpg";
+import { Steps, TILES, type Step } from "../components/Steps";
 import { Icon, ServicePills, Shell, useConfig, useLanguage, usePatientLinks } from "../components/ui";
+
+/*
+ * The first page, in two sections. First what the product is: one sentence, one button into
+ * the working demo, and the three steps. Then the demo itself: how to try it in a minute,
+ * and what is switched on. Nobody is dropped into a page of controls without being told
+ * what they are looking at.
+ */
 
 /**
  * For someone who has just started the app and has a minute. Demo mode only: it leans on the
@@ -34,32 +48,30 @@ const tryIt = (yes: string) => [
   },
 ];
 
-const DOORS = [
-  {
-    to: "/counter",
-    icon: "counter" as const,
-    step: "Once a month",
-    title: "At the medicine counter",
-    body: "The medicine giver explains each strip aloud. The page listens, reads the plan back, and saves it only after \"sahi hai\".",
-    cta: "Record a plan by voice",
-  },
-  {
-    to: "/phone/sample",
-    icon: "call" as const,
-    step: "Every day",
-    title: "The patient's phone",
-    body: "A keypad phone rings at medicine time. The call names the marked strip in the patient's own language and asks \"Dawa li?\"",
-    cta: "Hear the reminder call",
-  },
-  {
-    to: "/family/sample",
-    icon: "family" as const,
-    step: "Any time",
-    title: "The family's view",
-    body: "Today's doses, missed calls, and a warning when a parent says they feel unwell or the tablets are running out.",
-    cta: "See what the family sees",
-  },
-];
+const EASE_OUT = [0.22, 1, 0.36, 1] as const;
+/** The opening lines come in one after another. */
+const opening = { hidden: {}, shown: { transition: { staggerChildren: 0.08, delayChildren: 0.05 } } };
+const line = { hidden: { opacity: 0, y: 14 }, shown: { opacity: 1, y: 0, transition: { duration: 0.5, ease: EASE_OUT } } };
+
+/**
+ * A part of the page that rises into place when it is scrolled to, once. It is never hidden
+ * while it waits: a page that is printed, or read by something that does not scroll, shows it all.
+ */
+function Reveal({ children, className, id, labelledBy }: { children: ReactNode; className?: string; id?: string; labelledBy?: string }) {
+  return (
+    <motion.section
+      id={id}
+      aria-labelledby={labelledBy}
+      initial={{ y: 24 }}
+      whileInView={{ y: 0 }}
+      viewport={{ once: true, margin: "0px 0px -12% 0px" }}
+      transition={{ duration: 0.6, ease: EASE_OUT }}
+      className={className}
+    >
+      {children}
+    </motion.section>
+  );
+}
 
 export function Home() {
   const [patients, setPatients] = useState<PatientSummary[]>([]);
@@ -67,113 +79,158 @@ export function Home() {
     api.patients().then(setPatients).catch(() => {});
   }, []);
   const others = patients.filter((p) => p.id !== "sample");
-  // Demo mode shows the sample patient. Live, the doors lead to the plan this browser recorded, once there is one.
+  // Demo mode shows the sample patient. Live, the links lead to the plan this browser recorded, once there is one.
   const patient = usePatientLinks();
   const { config } = useConfig();
-  const { pack, labelOf } = useLanguage();
-  const doors = DOORS.map((d) => (d.to === "/counter" ? d : patient ? { ...d, to: d.to.replace("sample", patient) } : { ...d, to: "/counter", cta: "Record a plan first" }));
+  const { lang, pack, labelOf } = useLanguage();
+  const demo = Boolean(config?.demoMode);
+  /** A step that needs a patient leads to the counter until there is one. */
+  const go = (page: "phone" | "family", cta: string) => (patient ? { to: `/${page}/${patient}`, cta } : { to: "/counter", cta: "Record a plan first" });
+
+  const steps: Step[] = [
+    {
+      when: "Once a month",
+      title: ["Medicine", "counter"],
+      body: 'The medicine giver explains each strip aloud. The page listens, reads the plan back, and saves it only after "sahi hai".',
+      to: "/counter",
+      cta: "Record a plan by voice",
+      image: lang === "hi" ? counterHi : counterEn,
+      alt: "The counter page reading one medicine back and asking whether it is right",
+      tiles: TILES.bands,
+    },
+    {
+      when: "Every day",
+      title: ["Patient's", "phone"],
+      body: 'A keypad phone rings at medicine time. The call names the marked strip in the patient\'s own language and asks "Dawa li?"',
+      ...go("phone", "Hear the reminder call"),
+      image: phone,
+      alt: "A hand holding a small keypad phone that shows a call from Dawa Li",
+      tiles: TILES.tall,
+    },
+    {
+      when: "Any time",
+      title: ["Family's", "view"],
+      body: "Today's doses, missed calls, and a warning when a parent says they feel unwell or the tablets are running out.",
+      ...go("family", "See what the family sees"),
+      image: lang === "hi" ? familyHi : familyEn,
+      alt: "The family page with an alert and today's doses for three medicines",
+      tiles: TILES.grid,
+    },
+  ];
+
+  /** The button into the working demo: the call, which is the heart of it. Live, there is no sample to open. */
+  const start = demo ? { to: "/phone/sample", label: "Try the live demo" } : { to: "/counter", label: "Record a plan" };
+
+  function toSteps() {
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("how-it-works")?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
+  }
 
   return (
     <Shell>
-      <section className="max-w-[46rem]">
-        <p className="text-[0.86rem] font-[680] tracking-[0.08em] text-teal uppercase">Voice-first · Healthcare</p>
-        <h1 className="mt-3 text-[clamp(2.3rem,1.5rem+3.6vw,4rem)] leading-[1.02] font-[780] tracking-[-0.035em]">
+      {/* ---------- section 1: what it is ---------- */}
+      <motion.section variants={opening} initial="hidden" animate="shown" className="max-w-[46rem] pt-2 sm:pt-6">
+        <motion.p variants={line} className="text-[0.86rem] font-[680] tracking-[0.08em] text-teal uppercase">
+          Voice-first · Healthcare
+        </motion.p>
+        <motion.h1 variants={line} className="mt-3 text-[clamp(2.3rem,1.5rem+3.6vw,4rem)] leading-[1.02] font-[780] tracking-[-0.035em]">
           Dawa Li? <span className="native font-[700] text-teal">दवा ली?</span>
-        </h1>
-        <p className="mt-4 text-[clamp(1.08rem,1rem+0.4vw,1.3rem)] leading-relaxed text-muted">
+        </motion.h1>
+        <motion.p variants={line} className="mt-4 text-[clamp(1.08rem,1rem+0.4vw,1.3rem)] leading-relaxed text-muted">
           A phone call that tells older patients who cannot read which tablet to take, in their own language, and tells the family when a dose is missed.
-        </p>
-      </section>
-
-      <section className="mt-9 grid gap-4 md:grid-cols-3">
-        {doors.map((d, i) => (
-          <Link
-            key={d.title}
-            to={d.to}
-            className="group flex flex-col rounded-card border border-line bg-white p-6 transition-[border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-teal"
-          >
-            <div className="flex items-center justify-between">
-              <span className="grid size-12 place-items-center rounded-2xl bg-teal-soft text-teal-deep">
-                <Icon name={d.icon} size={24} />
-              </span>
-              <span className="text-[0.8rem] font-[660] text-muted">
-                {i + 1} · {d.step}
-              </span>
-            </div>
-            <h2 className="mt-5 text-[1.3rem] leading-tight font-[720] tracking-[-0.02em]">{d.title}</h2>
-            <p className="mt-2 flex-1 text-[0.98rem] leading-relaxed text-muted">{d.body}</p>
-            <span className="mt-5 inline-flex items-center gap-2 font-[660] text-teal-deep">
-              {d.cta} <Icon name="arrow" size={18} className="transition-transform group-hover:translate-x-1" />
-            </span>
+        </motion.p>
+        <motion.div variants={line} className="mt-7 flex flex-wrap items-center gap-x-3 gap-y-2.5">
+          <Link to={start.to} className="group inline-flex min-h-14 items-center gap-2.5 rounded-full bg-teal px-7 text-[1.08rem] font-[680] text-white transition-colors hover:bg-teal-deep">
+            {start.label} <Icon name="arrow" size={20} className="transition-transform group-hover:translate-x-1" />
           </Link>
-        ))}
-      </section>
+          <button type="button" onClick={toSteps} className="inline-flex min-h-14 items-center gap-2 rounded-full px-5 text-[1rem] font-[640] text-ink/80 transition-colors hover:bg-ink/6 hover:text-ink">
+            See how it works <Icon name="arrow" size={18} className="rotate-90" />
+          </button>
+        </motion.div>
+        <motion.p variants={line} className="mt-3 text-[0.9rem] text-muted">
+          {demo ? "It runs right here with a sample patient. No sign-up, and no microphone needed." : "A plan recorded at the counter starts the daily calls."}
+        </motion.p>
+      </motion.section>
 
-      {config?.demoMode ? (
-        <section className="mt-8 rounded-card border border-line bg-white p-6">
-          <h2 className="text-[1.05rem] font-[700]">Try it in a minute</h2>
-          <p className="mt-1 text-[0.93rem] text-muted">No microphone is needed: every question can also be answered by tapping.</p>
-          <ol className="mt-4 grid gap-x-6 gap-y-4 md:grid-cols-3">
-            {tryIt(pack.chips.yes).map((step, i) => (
-              <li key={step.to} className="flex gap-3">
-                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-teal-soft text-[0.86rem] font-[720] text-teal-deep">{i + 1}</span>
-                <p className="min-w-0 text-[0.95rem] leading-relaxed text-muted">
-                  <Link to={step.to} className="font-[680] text-teal-deep underline decoration-teal/30 underline-offset-4 hover:decoration-teal">
-                    {step.title}
-                  </Link>
-                  . <span className="[&_b]:font-[650] [&_b]:text-ink">{step.body}</span>
-                </p>
-              </li>
-            ))}
-          </ol>
-        </section>
-      ) : null}
+      <Reveal id="how-it-works" labelledBy="how-it-works-title" className="mt-14 scroll-mt-6 sm:mt-20 sm:scroll-mt-24">
+        <h2 id="how-it-works-title" className="mb-8 text-[0.86rem] font-[680] tracking-[0.08em] text-muted uppercase">
+          How it works, in three steps
+        </h2>
+        <Steps steps={steps} />
+      </Reveal>
 
-      <section className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <div className="rounded-card border border-line bg-white p-6">
-          <h2 className="text-[1.05rem] font-[700]">What is switched on</h2>
-          <p className="mt-1 text-[0.93rem] text-muted">
-            Everything works with no keys. Wispr Flow needs none either: it types what is said into the counter's text box. Add Sarvam keys to .env for Indian-language speech and real phone calls.
-          </p>
-          <div className="mt-4">
-            <ServicePills />
+      {/* ---------- section 2: the working demo ---------- */}
+      <Reveal labelledBy="demo-title" className="mt-16 border-t border-line pt-10 sm:mt-24 sm:pt-14">
+        <p className="text-[0.86rem] font-[680] tracking-[0.08em] text-teal uppercase">The working demo</p>
+        <h2 id="demo-title" className="mt-2 text-[clamp(1.6rem,1.3rem+1.4vw,2.2rem)] leading-tight font-[760] tracking-[-0.025em]">
+          {demo ? "Try it in a minute" : "What this server can do"}
+        </h2>
+
+        {demo ? (
+          <div className="mt-6 rounded-card border border-line bg-white p-6">
+            <p className="text-[0.93rem] text-muted">No microphone is needed: every question can also be answered by tapping.</p>
+            <ol className="mt-4 grid gap-x-6 gap-y-4 md:grid-cols-3">
+              {tryIt(pack.chips.yes).map((step, i) => (
+                <li key={step.to} className="flex gap-3">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-teal-soft text-[0.86rem] font-[720] text-teal-deep">{i + 1}</span>
+                  <p className="min-w-0 text-[0.95rem] leading-relaxed text-muted">
+                    <Link to={step.to} className="font-[680] text-teal-deep underline decoration-teal/30 underline-offset-4 hover:decoration-teal">
+                      {step.title}
+                    </Link>
+                    . <span className="[&_b]:font-[650] [&_b]:text-ink">{step.body}</span>
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
+
+        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+          <div className="rounded-card border border-line bg-white p-6">
+            <h3 className="text-[1.05rem] font-[700]">What is switched on</h3>
+            <p className="mt-1 text-[0.93rem] text-muted">
+              Everything works with no keys. Wispr Flow needs none either: it types what is said into the counter's text box. Add Sarvam keys to .env for Indian-language speech and real phone calls.
+            </p>
+            <div className="mt-4">
+              <ServicePills />
+            </div>
+          </div>
+          <div className="rounded-card bg-ink p-6 text-white">
+            <h3 className="text-[1.05rem] font-[700]">What it will never do</h3>
+            <ul className="mt-3 grid gap-2 text-[0.95rem] text-white/80">
+              <li>Give medical advice, or change a dose.</li>
+              <li>Count silence or an unclear answer as "yes".</li>
+              <li>Let an AI model write what the patient hears. Every sentence is fixed.</li>
+            </ul>
           </div>
         </div>
-        <div className="rounded-card bg-ink p-6 text-white">
-          <h2 className="text-[1.05rem] font-[700]">What it will never do</h2>
-          <ul className="mt-3 grid gap-2 text-[0.95rem] text-white/80">
-            <li>Give medical advice, or change a dose.</li>
-            <li>Count silence or an unclear answer as "yes".</li>
-            <li>Let an AI model write what the patient hears. Every sentence is fixed.</li>
-          </ul>
-        </div>
-      </section>
 
-      {others.length ? (
-        <section className="mt-8">
-          <h2 className="text-[1.05rem] font-[700]">Plans recorded here</h2>
-          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-            {others.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-3 rounded-card border border-line bg-white px-5 py-4">
-                <span>
-                  <span className="native font-[660]">{labelOf(p.label)}</span>
-                  <span className="ml-2 text-[0.9rem] text-muted">
-                    {p.phone} · {p.medicines} medicines
+        {others.length ? (
+          <div className="mt-8">
+            <h3 className="text-[1.05rem] font-[700]">Plans recorded here</h3>
+            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+              {others.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-3 rounded-card border border-line bg-white px-5 py-4">
+                  <span>
+                    <span className="native font-[660]">{labelOf(p.label)}</span>
+                    <span className="ml-2 text-[0.9rem] text-muted">
+                      {p.phone} · {p.medicines} medicines
+                    </span>
                   </span>
-                </span>
-                <span className="flex gap-2 text-[0.9rem] font-[640] text-teal-deep">
-                  <Link to={`/phone/${p.id}`} className="rounded-full px-3 py-1.5 hover:bg-teal-soft">
-                    Phone
-                  </Link>
-                  <Link to={`/family/${p.id}`} className="rounded-full px-3 py-1.5 hover:bg-teal-soft">
-                    Family
-                  </Link>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+                  <span className="flex gap-2 text-[0.9rem] font-[640] text-teal-deep">
+                    <Link to={`/phone/${p.id}`} className="rounded-full px-3 py-1.5 hover:bg-teal-soft">
+                      Phone
+                    </Link>
+                    <Link to={`/family/${p.id}`} className="rounded-full px-3 py-1.5 hover:bg-teal-soft">
+                      Family
+                    </Link>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </Reveal>
 
       <p className="mt-10 text-[0.86rem] text-muted">A working prototype for the Scaler × Wispr Flow "India Runs on Voice" hackathon. It is not a medical device and is not for use with real patients yet.</p>
     </Shell>
