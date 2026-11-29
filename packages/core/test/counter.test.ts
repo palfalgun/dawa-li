@@ -443,3 +443,86 @@ describe("every language pack", () => {
     });
   }
 });
+
+describe("a whole prescription dictated in one go", () => {
+  const THREE = "शुगर की गोली सुबह और रात एक एक, खाने के बाद। बीपी की गोली सुबह एक, खाली पेट। रात को आधी गोली, खाने के बाद।";
+
+  it("takes the medicines one by one, and each is marked, read back and confirmed on its own", () => {
+    let s = run(atFirstMedicine("lines"), [THREE]);
+    // the first of three: the page says which one it is, then how to mark its strip
+    expect(s).toMatchObject({ step: "mark", medicines: [] });
+    expect(s.queue).toHaveLength(2);
+    expect(says(s)[0]).toBe("यह दवा: सुबह एक गोली, रात को एक गोली, खाने के बाद।");
+    expect(says(s)[1]).toContain("एक लकीर");
+
+    s = run(s, [hi.chips.done]);
+    expect(s.step).toBe("readBack");
+    // nothing is in the plan before its own read-back is confirmed
+    expect(s.medicines).toHaveLength(0);
+
+    // "sahi hai": straight on to the second, without "aur dawa hai?"
+    s = run(s, [hi.chips.confirm]);
+    expect(s).toMatchObject({ step: "mark", queue: [expect.any(String)] });
+    expect(s.medicines).toHaveLength(1);
+    expect(says(s)[0]).toBe("यह दवा: सुबह एक गोली, खाने से पहले।");
+    expect(says(s)[1]).toContain("दो लकीर");
+
+    s = run(s, [hi.chips.done, hi.chips.confirm, hi.chips.done, hi.chips.confirm]);
+    // all three are in: only now "aur dawa hai?"
+    expect(s).toMatchObject({ step: "more", queue: [] });
+    expect(s.medicines.map((m) => m.doses)).toEqual([
+      { morning: 1, afternoon: 0, night: 1 },
+      { morning: 1, afternoon: 0, night: 0 },
+      { morning: 0, afternoon: 0, night: 0.5 },
+    ]);
+    expect(s.medicines.map((m) => m.food)).toEqual(["after", "before", "after"]);
+    // and still nothing to save before the whole plan is read back and confirmed
+    expect(counterPlan(s)).toBeNull();
+    s = run(s, [hi.chips.noMore]);
+    expect(counterPlan(run(heardOut(s), [hi.chips.confirm]))?.medicines).toHaveLength(3);
+  });
+
+  it("'galat' on one of them asks for that one again and keeps the rest waiting", () => {
+    let s = run(atFirstMedicine("lines"), [THREE, hi.chips.done, hi.chips.reject]);
+    expect(s).toMatchObject({ step: "medicine", medicines: [] });
+    expect(s.queue).toHaveLength(2);
+    s = run(s, ["सुबह दो गोली", hi.chips.done, hi.chips.confirm]);
+    expect(s.medicines.map((m) => m.doses.morning)).toEqual([2]);
+    expect(s).toMatchObject({ step: "mark", queue: [expect.any(String)] });
+  });
+
+  it("leaves out one that is not daily, says so on screen, and goes on", () => {
+    const s = run(atFirstMedicine("lines"), ["सुबह एक गोली खाने के बाद। बुखार होने पर एक गोली। रात को एक गोली।", hi.chips.done, hi.chips.confirm]);
+    expect(s).toMatchObject({ step: "mark", problem: "not_daily", about: "बुखार होने पर एक गोली", queue: [] });
+    expect(s.draft?.parsed.doses).toEqual({ morning: 0, afternoon: 0, night: 1 });
+  });
+
+  it("asks again for one it cannot read, and 'bas' leaves that one out", () => {
+    let s = run(atFirstMedicine("lines"), ["पहली दवा सुबह एक गोली, दूसरी दवा सुबह एक गोली नहीं नहीं दो गोली, तीसरी दवा रात को एक गोली", hi.chips.done, hi.chips.confirm]);
+    expect(s).toMatchObject({ step: "medicine", about: "दूसरी दवा सुबह एक गोली नहीं नहीं दो गोली" });
+    expect(says(s)[0]).toBe(hi.counter.notUnderstood);
+    expect(s.queue).toHaveLength(1);
+    s = run(s, [hi.chips.noMore]);
+    expect(s).toMatchObject({ step: "mark", queue: [], about: null });
+    expect(s.draft?.parsed.doses.night).toBe(1);
+  });
+
+  it("holds no more than five, and says so on screen", () => {
+    const six = ["सुबह", "दोपहर", "रात", "सुबह", "दोपहर", "रात"].map((slot, i) => `${i + 1}. ${slot} को ${i < 3 ? "एक" : "दो"} गोली`).join("\n");
+    const s = run(atFirstMedicine("lines"), [six]);
+    expect(s).toMatchObject({ step: "mark", problem: "too_many" });
+    expect(s.queue).toHaveLength(4);
+  });
+
+  it("asks again, and keeps nothing, when two medicines run together without a break", () => {
+    const s = run(atFirstMedicine("lines"), ["शुगर की गोली सुबह और रात एक एक खाने के बाद बीपी की गोली सुबह एक खाली पेट"]);
+    expect(s).toMatchObject({ step: "medicine", draft: null, queue: [] });
+    expect(says(s)[0]).toBe(hi.counter.notUnderstood);
+  });
+
+  it("asks again when the medicine giver takes something back", () => {
+    const s = run(atFirstMedicine("lines"), ["Subah ek goli, nahi nahi, do goli."]);
+    expect(s).toMatchObject({ step: "medicine", draft: null });
+    expect(says(s)[0]).toBe(hi.counter.notUnderstood);
+  });
+});

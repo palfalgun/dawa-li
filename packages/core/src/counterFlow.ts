@@ -1,10 +1,10 @@
-import { SLOTS, type Colour, type Cue, type CueKind, type LangCode, type Medicine, type PlanInput, type Purpose, type Slot } from "./types";
+import { SLOTS, type Colour, type Cue, type CueKind, type Food, type LangCode, type Medicine, type PlanInput, type Purpose, type Slot } from "./types";
 import { getPack } from "./packs";
 import type { Pack } from "./packs/types";
 import { confirms, saysDone, wantsMore } from "./classify";
 import { clashes, fitsBox, nextCount, parseColour, parseCueKind, parsePurpose, soundsTheSame } from "./cues";
-import { applyTimeAnswer, needsTime, parseDose, understoodNothing, type ParsedDose } from "./parse";
-import { digitsOnly, findKey } from "./text";
+import { applyTimeAnswer, needsTime, parseDose, splitMedicines, understoodNothing, type ParsedDose } from "./parse";
+import { digitsOnly, findKey, findPhrase } from "./text";
 
 /*
  * The conversation at the medicine counter, as a small state machine with no I/O, in the
@@ -36,6 +36,8 @@ export type CounterLine =
   | { t: "askPhone" | "askLanguage" | "askPehchaan" | "askFirstMedicine" | "askNextMedicine" | "askTime" }
   | { t: "askColour" | "askLook" | "askPurpose" | "askMore" | "clash" | "notUnderstood" | "finalConfirm" | "saved" }
   | { t: "confirmPhone"; digits: string }
+  /** Which of the medicines that were dictated together the page is on now. */
+  | { t: "thisMedicine"; doses: Record<Slot, number>; food: Food }
   | { t: "mark"; cue: Cue; slots: Slot[] }
   | { t: "confirmMedicine"; medicine: CounterMedicine }
   | { t: "finalIntro"; count: number }
@@ -46,6 +48,8 @@ export function renderCounterLine(line: CounterLine, pack: Pack): string {
   switch (line.t) {
     case "confirmPhone":
       return c.confirmPhone(line.digits);
+    case "thisMedicine":
+      return c.thisMedicine(line.doses, line.food);
     case "mark":
       return c.mark(line.cue, line.slots);
     case "confirmMedicine":
@@ -102,7 +106,17 @@ export interface CounterState {
    * Why the last medicine was left out, for the page to explain on screen. "not_daily": it
    * is weekly, on alternate days or only when needed, and a plan only holds daily doses.
    */
-  problem: "not_daily" | null;
+  problem: "not_daily" | "too_many" | null;
+  /**
+   * The words of a dictated medicine the page could not use: one that was left out as not
+   * daily, or one it could not read and now asks for again. Shown on screen, never spoken.
+   */
+  about: string | null;
+  /**
+   * Medicines that were dictated together and still wait their turn, in the medicine
+   * giver's words. Each is marked, read back and confirmed on its own, like any other.
+   */
+  queue: string[];
   phone: string;
   /** What the family calls the patient, written in each language a call can be in. */
   label: Record<LangCode, string> | null;
@@ -137,6 +151,8 @@ export function counterStart(): CounterState {
     turn: 1,
     misses: 0,
     problem: null,
+    about: null,
+    queue: [],
     phone: "",
     label: null,
     language: null,
@@ -167,6 +183,7 @@ const ask = (s: CounterState, step: CounterStep, say: CounterLine[], patch: Patc
   turn: s.turn + 1,
   misses: 0,
   problem: null,
+  about: null,
 });
 
 /** Moves to a step that nothing is said on. */
@@ -310,7 +327,34 @@ function toFinal(s: CounterState): CounterState {
     ...s.medicines.map((medicine): CounterLine => ({ t: "readBack", medicine })),
     { t: "finalConfirm" },
   ];
-  return ask(s, "final", say, { draft: null, readOut: false, confirmedBy: null });
+  return ask(s, "final", say, { draft: null, readOut: false, confirmedBy: null, queue: [] });
+}
+
+/* ---------- medicines said one at a time, or all in one go ---------- */
+
+/** The doses are known, or the time of day still has to be asked. */
+function begun(s: CounterState, words: string, parsed: ParsedDose): CounterState {
+  const draft: CounterDraft = { heard: trimmed(words, MAX_HEARD_LETTERS), parsed, kind: s.pehchaan!, cue: null };
+  return needsTime(parsed) ? ask(s, "time", [{ t: "askTime" }], { draft }) : toMark(s, draft);
+}
+
+/**
+ * The next medicine of several that were dictated together. Nothing about it is kept until
+ * it has been marked, read back and confirmed like any other medicine.
+ */
+function fromQueue(s: CounterState, pack: Pack): CounterState {
+  const [words, ...queue] = s.queue;
+  if (words === undefined) return ask(s, "more", [{ t: "askMore" }], { draft: null });
+  const rest: CounterState = { ...s, queue, draft: null };
+  const parsed = parseDose(words, pack);
+  // Not a daily medicine: left out, said so on screen, and the page goes on to the next one.
+  if (parsed.notDaily) return { ...fromQueue(rest, pack), problem: "not_daily", about: words };
+  // Not understood: this one is asked for again. The others keep waiting.
+  if (understoodNothing(parsed) || parsed.unclear) return { ...askMedicine(rest), lead: [{ t: "notUnderstood" }], about: words };
+  const next = begun(rest, words, parsed);
+  // Say which medicine this is, so the right strip is picked up.
+  const which: CounterLine[] = needsTime(parsed) ? [] : [{ t: "thisMedicine", doses: parsed.doses, food: parsed.food }];
+  return { ...next, lead: [...which, ...next.lead] };
 }
 
 const confirmed = (s: CounterState, by: "medicine_giver" | "family"): CounterState => quiet(s, "confirmed", { confirmedBy: by });
@@ -346,6 +390,8 @@ export function counterAnswer(s: CounterState, a: CounterAnswer, pack: Pack): Co
     case "language": {
       const language = "language" in a ? a.language : "said" in a ? findKey(a.said, pack.hear.languages) : undefined;
       if (language === undefined) return s;
+      // "Hindi, not English" names two languages, and the longer word used to win. Ask again instead.
+      if ("said" in a && (Object.keys(pack.hear.languages) as LangCode[]).filter((code) => findPhrase(a.said, pack.hear.languages[code])).length > 1) return again(s);
       return language ? ask(s, "pehchaan", [{ t: "askPehchaan" }], { language }) : again(s);
     }
 
@@ -361,12 +407,25 @@ export function counterAnswer(s: CounterState, a: CounterAnswer, pack: Pack): Co
 
     case "medicine": {
       if (!("said" in a) || !s.pehchaan) return s;
+      // Several medicines dictated in one go: they wait in a queue and are taken one by one.
+      const pieces = splitMedicines(a.said, pack);
+      if (pieces.length > 1) {
+        const room = MAX_MEDICINES - s.medicines.length;
+        const queue = [...pieces, ...s.queue];
+        const next = fromQueue({ ...s, queue: queue.slice(0, room) }, pack);
+        return queue.length > room && !next.problem ? { ...next, problem: "too_many" } : next;
+      }
       const parsed = parseDose(a.said, pack);
       if (parsed.notDaily) return leftOut(s);
       // "Bas": there was no other medicine after all. Only when nothing else was understood.
-      if (understoodNothing(parsed)) return s.medicines.length && wantsMore(a.said, pack) === false ? toFinal(s) : again(s);
-      const draft: CounterDraft = { heard: trimmed(a.said, MAX_HEARD_LETTERS), parsed, kind: s.pehchaan, cue: null };
-      return needsTime(parsed) ? ask(s, "time", [{ t: "askTime" }], { draft }) : toMark(s, draft);
+      // With medicines still waiting it means "leave this one": the page goes on to the next.
+      if (understoodNothing(parsed)) {
+        if (wantsMore(a.said, pack) !== false) return again(s);
+        return s.queue.length ? fromQueue(s, pack) : s.medicines.length ? toFinal(s) : again(s);
+      }
+      // "Subah ek goli, nahi nahi, do goli", or two medicines run together: asked again, never guessed.
+      if (parsed.unclear) return again(s);
+      return begun(s, a.said, parsed);
     }
 
     case "time": {
@@ -386,7 +445,10 @@ export function counterAnswer(s: CounterState, a: CounterAnswer, pack: Pack): Co
       // "Galat": nothing of this medicine is kept. It is recorded again from the start.
       if (!ok) return askMedicine(s);
       const medicines = [...s.medicines, medicineOf(s.draft)];
-      return medicines.length >= MAX_MEDICINES ? toFinal({ ...s, medicines }) : ask(s, "more", [{ t: "askMore" }], { medicines, draft: null });
+      if (medicines.length >= MAX_MEDICINES) return toFinal({ ...s, medicines });
+      // More medicines were dictated with this one: the next of them, without asking "aur dawa hai?"
+      if (s.queue.length) return fromQueue({ ...s, medicines }, pack);
+      return ask(s, "more", [{ t: "askMore" }], { medicines, draft: null });
     }
 
     case "more": {
