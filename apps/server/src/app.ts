@@ -79,7 +79,8 @@ function viewOf(patient: Patient): PatientView {
     // stay behind, and the family page would show those instead of what was said today.
     today: { date: here.date, doses: dosesOn(patient.id, here.date).filter((d) => d.planId === plan?.id) },
     supply: plan ? supply(plan, here.date) : null,
-    alerts: db.alerts.filter((a) => a.patientId === patient.id).reverse(),
+    // "The tablets are running out" is about one plan. Once a new plan is recorded it is out of date.
+    alerts: db.alerts.filter((a) => a.patientId === patient.id && (!a.planId || a.planId === plan?.id)).reverse(),
     calls: db.calls.filter((call) => call.patientId === patient.id).slice(-12).reverse(),
     clock: clockInfo(),
   };

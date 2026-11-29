@@ -175,6 +175,18 @@ describe("a plan from the counter", () => {
   });
 });
 
+describe("the family's alerts", () => {
+  it("drop 'the tablets are running out' once a new plan is recorded for the patient", async () => {
+    // the sample plan is 25 days into 30, so the warning is there
+    expect((await get<PatientView>("/api/patients/sample")).alerts.some((a) => a.type === "refill")).toBe(true);
+    // the family comes back to the counter: a new month of tablets, same phone number
+    await post("/api/plans", { ...plan, patient: { ...plan.patient, phone: "98765 43210" } });
+    const view = await get<PatientView>("/api/patients/sample");
+    expect(view.plan?.medicines).toHaveLength(2);
+    expect(view.alerts.some((a) => a.type === "refill")).toBe(false);
+  });
+});
+
 describe("a real phone call", () => {
   const realCall = { purpose: "dose", slot: "morning", channel: "sarvam_phone" };
   const counterPatient = async () => (await post<{ patientId: string }>("/api/plans", plan)).body.patientId;

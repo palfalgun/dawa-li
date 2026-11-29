@@ -239,7 +239,7 @@ export function tick() {
       db.meta.refillWarned.push(plan.id);
       const pack = getPack(patient.language);
       const days = Math.max(1, left.daysLeft);
-      addAlert(patient.id, "refill", pack.family.refill(patient.label, days), pack.code === "en" ? undefined : en.family.refill(patient.label, days));
+      addAlert(patient.id, "refill", pack.family.refill(patient.label, days), pack.code === "en" ? undefined : en.family.refill(patient.label, days), plan.id);
     }
   }
   save();

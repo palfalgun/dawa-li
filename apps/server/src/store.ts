@@ -137,8 +137,8 @@ export function ensureDose(plan: Plan, date: string, slot: Slot): DoseEvent {
   return dose;
 }
 
-export function addAlert(patientId: string, type: Alert["type"], message: string, gloss?: string) {
-  db.alerts.push({ id: newId("alert"), patientId, type, message, gloss, createdAt: now().toISOString() });
+export function addAlert(patientId: string, type: Alert["type"], message: string, gloss?: string, planId?: string) {
+  db.alerts.push({ id: newId("alert"), patientId, type, message, gloss, createdAt: now().toISOString(), ...(planId ? { planId } : {}) });
   save();
 }
 
