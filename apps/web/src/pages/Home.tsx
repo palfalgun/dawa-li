@@ -1,5 +1,5 @@
-import { motion } from "framer-motion";
-import { useEffect, useState, type ReactNode } from "react";
+import { motion, useInView, useReducedMotion } from "framer-motion";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { PatientSummary } from "@dawa/core";
 import { api } from "../api";
@@ -9,13 +9,14 @@ import familyEn from "../assets/steps/family-en.jpg";
 import familyHi from "../assets/steps/family-hi.jpg";
 import phone from "../assets/steps/phone.jpg";
 import { Steps, TILES, type Step } from "../components/Steps";
-import { Icon, ServicePills, Shell, useConfig, useLanguage, usePatientLinks } from "../components/ui";
+import { TextRotate } from "../components/TextRotate";
+import { Icon, PATIENT_LABELS, ServicePills, Shell, useConfig, useLanguage, usePatientLinks } from "../components/ui";
 
 /*
- * The first page, in two sections. First what the product is: one sentence, one button into
- * the working demo, and the three steps. Then the demo itself: how to try it in a minute,
- * and what is switched on. Nobody is dropped into a page of controls without being told
- * what they are looking at.
+ * The first page, in two sections. First what the product is: the call's question, one
+ * sentence, one button into the working demo, and the three steps. Then the demo itself:
+ * how to try it in a minute, and what is switched on. Nobody is dropped into a page of
+ * controls without being told what they are looking at.
  */
 
 /**
@@ -70,6 +71,70 @@ function Reveal({ children, className, id, labelledBy }: { children: ReactNode; 
     >
       {children}
     </motion.section>
+  );
+}
+
+/**
+ * The question every reminder ends on, asked of each of the six names a family can choose
+ * at the counter: "Papa, did you take your medicine?", then Maa, Dada and the rest. The
+ * question is the pack's own sentence and the names are the counter's, so both follow the
+ * app's language.
+ *
+ * The name changes by itself, so it has to be possible to make it stand still. It does while
+ * the pointer is on the line and while the line is off the screen. The button after it, which
+ * the Tab key brings into view, stops it for good. For someone who has asked their device for
+ * less movement it never starts.
+ */
+function Asked() {
+  const { lang, pack } = useLanguage();
+  const calm = useReducedMotion();
+  const line = useRef<HTMLParagraphElement>(null);
+  const onScreen = useInView(line, { amount: 0.6 });
+  const [pointedAt, setPointedAt] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  // Hindi letters hang from their top line, and the room above that line is kept for vowel signs. The box is padded to match.
+  const padding = lang === "hi" ? "pt-[0.16em]" : "py-[0.06em]";
+  /** Whether the question's first letter has a small form. A Hindi letter has none, and is not touched. */
+  const first = pack.call.ask.charAt(0);
+  const small = first !== first.toLowerCase();
+
+  return (
+    <p
+      ref={line}
+      lang={lang}
+      onPointerEnter={() => setPointedAt(true)}
+      onPointerLeave={() => setPointedAt(false)}
+      className={`relative w-fit max-w-full text-[clamp(1.15rem,0.92rem+1.15vw,1.85rem)] font-[720] ${lang === "hi" ? "native" : "leading-snug tracking-[-0.02em]"}`}
+    >
+      <span className="whitespace-nowrap">
+        <TextRotate
+          texts={PATIENT_LABELS.map((label) => label[lang])}
+          auto={!calm && onScreen && !pointedAt && !stopped}
+          rotationInterval={2600}
+          staggerDuration={0.03}
+          staggerFrom="last"
+          initial={{ y: "100%" }}
+          animate={{ y: 0 }}
+          exit={{ y: "-120%" }}
+          transition={{ type: "spring", damping: 30, stiffness: 400 }}
+          mainClassName={`justify-center rounded-[0.4em] bg-teal px-[0.42em] text-white ${padding}`}
+          splitLevelClassName="overflow-hidden"
+        />
+        <span className="ml-[0.05em]">,</span>
+      </span>{" "}
+      {/* The pack's sentence as it is. Only on the screen does its first letter follow the comma in small. */}
+      <span className={small ? "inline-block first-letter:lowercase" : "inline-block"}>{pack.call.ask}</span>
+      {calm ? null : (
+        <button
+          type="button"
+          lang="en"
+          onClick={() => setStopped(!stopped)}
+          className="sr-only select-none focus-visible:not-sr-only focus-visible:absolute focus-visible:top-full focus-visible:left-0 focus-visible:z-10 focus-visible:mt-1.5 focus-visible:rounded-full focus-visible:bg-ink focus-visible:px-4 focus-visible:py-2 focus-visible:text-[0.9rem] focus-visible:font-[640] focus-visible:tracking-normal focus-visible:whitespace-nowrap focus-visible:text-white"
+        >
+          {stopped ? "Let the name change again" : "Stop the name changing"}
+        </button>
+      )}
+    </p>
   );
 }
 
@@ -136,6 +201,9 @@ export function Home() {
         <motion.h1 variants={line} className="mt-3 text-[clamp(2.3rem,1.5rem+3.6vw,4rem)] leading-[1.02] font-[780] tracking-[-0.035em]">
           Dawa Li? <span className="native font-[700] text-teal">दवा ली?</span>
         </motion.h1>
+        <motion.div variants={line} className="mt-3 sm:mt-4">
+          <Asked />
+        </motion.div>
         <motion.p variants={line} className="mt-4 text-[clamp(1.08rem,1rem+0.4vw,1.3rem)] leading-relaxed text-muted">
           A phone call that tells older patients who cannot read which tablet to take, in their own language, and tells the family when a dose is missed.
         </motion.p>
