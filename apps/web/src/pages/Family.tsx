@@ -165,7 +165,7 @@ export function Family() {
     return (
       <Shell>
         <Empty title="No patient here">
-          This link does not match a saved plan. <Go to="/counter">Record a plan at the counter</Go>
+          This link does not match a saved plan. <Go to="/counter">Record a plan at the pharmacy</Go>
           {demo ? (
             <>
               , or <Go to="/family/sample">see the sample patient</Go>
@@ -226,7 +226,7 @@ export function Family() {
       {!plan ? (
         <div className="mt-8">
           <Empty title="No plan yet">
-            Nothing has been recorded for this number. <Go to="/counter">Record the plan at the counter</Go>.
+            Nothing has been recorded for this number. <Go to="/counter">Record the plan at the pharmacy</Go>.
           </Empty>
         </div>
       ) : (
@@ -374,7 +374,7 @@ function Supply({ view, pack }: { view: PatientView; pack: Pack }) {
           {left > 0 ? `Tablets last until ${dayMonth(supply.lastDay)}.` : `The tablets ran out on ${dayMonth(supply.lastDay)}.`}{" "}
           {left > 0 ? <span className={supply.warn ? "text-teal-deep" : "text-muted"}>{left === 1 ? "Today is the last day." : `${left} days left.`}</span> : null}
         </p>
-        {supply.warn ? <p className="mt-1 text-[0.9rem] text-ink/70">Time to buy more, and to record the new plan at the counter.</p> : null}
+        {supply.warn ? <p className="mt-1 text-[0.9rem] text-ink/70">Time to buy more, and to record the new plan at the pharmacy.</p> : null}
       </div>
       <ul className="mt-2.5 grid gap-2">
         {plan.medicines.map((medicine) => {

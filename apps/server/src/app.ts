@@ -88,7 +88,7 @@ const pinTries = new Map<string, number[]>();
 api.post("/counter/unlock", (c) => {
   if (!pinNeeded()) return c.json({ ok: true });
   if (!within(pinTries, c, 10)) return c.json({ error: "too_many_requests", message: "Too many tries. Wait a minute." }, 429);
-  return pinGiven(c) ? c.json({ ok: true }) : c.json({ error: "wrong_pin", message: "That is not the counter PIN." }, 401);
+  return pinGiven(c) ? c.json({ ok: true }) : c.json({ error: "wrong_pin", message: "That is not the pharmacy PIN." }, 401);
 });
 
 /* ---------- patients and plans ---------- */
@@ -132,7 +132,7 @@ api.get("/patients/:id", (c) => {
 
 /** The counter page saves a plan here, only after it has been read back and confirmed. */
 api.post("/plans", async (c) => {
-  if (pinNeeded() && !pinGiven(c)) return c.json({ error: "pin_required", message: "Enter the counter PIN to record a plan." }, 401);
+  if (pinNeeded() && !pinGiven(c)) return c.json({ error: "pin_required", message: "Enter the pharmacy PIN to record a plan." }, 401);
   const input = (await c.req.json()) as PlanInput;
   const phone = String(input?.patient?.phone ?? "").replace(/\D/g, "").slice(-10);
   if (phone.length !== 10) throw new Error("The patient's phone number must have 10 digits");
@@ -199,7 +199,7 @@ api.post("/patients/:id/calls", async (c) => {
     // The sample patient's number is made up and may belong to a stranger. It is never rung, keys or no keys.
     if (id === SAMPLE_ID)
       return c.json(
-        { error: "sample_patient", message: "The sample patient's phone number is made up, so it is never rung. Record a plan at the counter with your own number to try a real call." },
+        { error: "sample_patient", message: "The sample patient's phone number is made up, so it is never rung. Record a plan on the Pharmacy page with your own number to try a real call." },
         403,
       );
     // The phone agent is set up for a dose call only. On a practice call it would stop after the

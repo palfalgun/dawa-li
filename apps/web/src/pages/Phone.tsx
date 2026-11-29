@@ -525,7 +525,7 @@ function PatientPhone({ id }: { id: string }) {
       const recorded = (await api.patients()).filter((p) => p.id !== SAMPLE).length;
       if (recorded) {
         const lost = recorded === 1 ? "the plan" : `the ${recorded} plans`;
-        const sure = await dialog.confirm({ title: "Reset the demo?", body: `This also removes ${lost} recorded at the counter.`, confirm: "Reset demo", danger: true });
+        const sure = await dialog.confirm({ title: "Reset the demo?", body: `This also removes ${lost} recorded at the pharmacy.`, confirm: "Reset demo", danger: true });
         if (!sure) return;
       }
       drop();
@@ -800,7 +800,7 @@ function PatientPhone({ id }: { id: string }) {
                 </label>
                 <p className="mt-2 text-[0.86rem] leading-snug text-muted">
                   {sample
-                    ? "The sample patient's number is made up, so it is never rung. Record a plan at the counter with your own number."
+                    ? "The sample patient's number is made up, so it is never rung. Record a plan on the Pharmacy page with your own number."
                     : realPhone
                       ? `Call now rings the real phone ending ${phoneEnd}. Each call costs about ₹4. The practice call stays on this screen.`
                       : "Off: Call now rings the phone on this screen."}

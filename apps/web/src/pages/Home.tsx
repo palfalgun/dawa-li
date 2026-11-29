@@ -156,12 +156,12 @@ export function Home() {
   const steps: Step[] = [
     {
       when: "Once a month",
-      title: ["Medicine", "counter"],
+      title: ["Hospital", "pharmacy"],
       body: 'The medicine giver explains each strip aloud. The page listens, reads the plan back, and saves it only after "sahi hai".',
       to: "/counter",
       cta: "Record a plan by voice",
       image: lang === "hi" ? counterHi : counterEn,
-      alt: "The counter page reading one medicine back and asking whether it is right",
+      alt: "The pharmacy page reading one medicine back and asking whether it is right",
       tiles: TILES.bands,
     },
     {
@@ -218,7 +218,7 @@ export function Home() {
             </button>
           </motion.div>
           <motion.p variants={line} className="mt-3 text-[0.9rem] text-muted">
-            {demo ? "It runs right here with a sample patient. No sign-up, and no microphone needed." : "A plan recorded at the counter starts the daily calls."}
+            {demo ? "It runs right here with a sample patient. No sign-up, and no microphone needed." : "A plan recorded at the pharmacy starts the daily calls."}
           </motion.p>
         </div>
         {/* Beside the words on a wide screen, and under them on a narrow one, where it opens when it is scrolled to. */}
@@ -262,7 +262,7 @@ export function Home() {
           <div className="rounded-card border border-line bg-white p-6">
             <h3 className="text-[1.05rem] font-[700]">What is switched on</h3>
             <p className="mt-1 text-[0.93rem] text-muted">
-              Everything works with no keys. Wispr Flow needs none either: it types what is said into the counter's text box. Add Sarvam keys to .env for Indian-language speech and real phone calls.
+              Everything works with no keys. Wispr Flow needs none either: it types what is said into the pharmacy page's text box. Add Sarvam keys to .env for Indian-language speech and real phone calls.
             </p>
             <div className="mt-4">
               <ServicePills />
