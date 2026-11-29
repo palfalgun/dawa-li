@@ -27,6 +27,12 @@ import { engines, listen, ringtone, speak, stopSpeaking } from "../voice/speech"
  *   - It never listens while it speaks, or it would hear its own "Dawa le li?".
  *   - A microphone that is missing or blocked is not the patient staying silent.
  *   - Everything spoken is also shown, so the page works with the sound off.
+ *
+ * A first visitor is led through it one step at a time: make it medicine time, pick up the
+ * phone, answer for the patient, then see what the family sees. Each step shows the one
+ * thing to do next. Everything else the page can do (the whole demo clock, calls of every
+ * kind, the real phone, the reset) is behind "All controls", and the browser remembers
+ * whether that is open.
  */
 
 const SAMPLE = "sample";
@@ -50,6 +56,11 @@ const REAL_POLL_MS = 3000;
  * call as "no clear answer" and throws away what was really said.
  */
 const GIVE_UP_AFTER_S = 180;
+
+/** What a visitor does on this page, in order. */
+const STEPS = ["Medicine time", "The phone rings", "His answer"];
+/** Where the browser keeps whether every control is laid out. */
+const ALL_CONTROLS = "dawa.phone.controls";
 
 type Stage =
   | "idle" // waiting for a call
@@ -121,6 +132,12 @@ function clockFace(hhmm: string): string {
   const [h, m] = hhmm.split(":").map(Number);
   return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
 }
+
+/** "14:00" as minutes since midnight. */
+const minutesOf = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+};
 
 const dayFace = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 
@@ -205,6 +222,15 @@ function PatientPhone({ id }: { id: string }) {
   const [noMic, setNoMic] = useState(false);
   const [typed, setTyped] = useState("");
   const [realPhone, setRealPhone] = useState(false);
+  /** Every control at once, for someone who knows the page. A first visitor gets one step at a time. */
+  const [allControls, setAllControls] = useState(() => {
+    try {
+      return localStorage.getItem(ALL_CONTROLS) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const controlsId = useId();
   /** Bumped to ask the server again at once, instead of at the next tick. */
   const [nudge, setNudge] = useState(0);
 
@@ -545,6 +571,22 @@ function PatientPhone({ id }: { id: string }) {
     }
   }
 
+  function showAllControls(on: boolean) {
+    setAllControls(on);
+    try {
+      localStorage.setItem(ALL_CONTROLS, on ? "1" : "0");
+    } catch {
+      // the browser keeps nothing: the choice lasts until the page is left
+    }
+  }
+
+  /** Puts away the call that was just shown, so that the page offers the first step again. */
+  function another() {
+    setEntries([]);
+    setResult(null);
+    setNotice(null);
+  }
+
   /* ---------- what is on screen ---------- */
 
   if (gone)
@@ -579,6 +621,65 @@ function PatientPhone({ id }: { id: string }) {
           : "Type what he says, then press Send."
         : "The call is speaking. Answer when it asks.";
 
+  /** Nothing is going on and nothing is left to read: the visitor has to start something. */
+  const fresh = stage === "idle" && !entries.length && !result;
+  /** The first step is offered as one thing to do, unless every control is laid out: then they are the way to start. */
+  const firstStep = fresh && !allControls;
+  /** A call is over, and how it ended is on the screen. */
+  const finished = stage === "idle" && Boolean(result);
+  /** Which of the three steps the page is at. */
+  const at = fresh ? 0 : stage === "ringing" || stage === "real" || stage === "elsewhere" ? 1 : 2;
+  const who = view ? labelOf(view.patient.label) : "the patient";
+  const demo = Boolean(config?.demoMode);
+
+  /**
+   * What can be started from here, the likeliest first. In the demo the clock is moved to a moment at which the
+   * phone rings: a call that is waiting to be made again, then the plan's medicine times, today's or tomorrow's.
+   * Live, the clock is the real one, so a call is simply made now.
+   */
+  const starts: Array<{ key: string; label: string; run: () => void }> = [];
+  const practiceFirst = Boolean(view?.plan) && !view?.patient.practiceDone;
+  /** In the demo: how many minutes until a call that was put off, or went unanswered, is made again. */
+  let again = 0;
+  if (view?.plan && practiceFirst) starts.push({ key: "practice", label: "Practice call", run: () => void callNow("practice") });
+  if (view?.plan && demo && clock) {
+    again =
+      view.today.doses
+        .filter((dose) => dose.nextCallAt && (dose.status === "pending" || dose.status === "later"))
+        .map((dose) => Math.ceil((Date.parse(dose.nextCallAt ?? "") - Date.parse(clock.iso)) / 60_000))
+        .filter((wait) => wait > 0)
+        .sort((a, b) => a - b)[0] ?? 0;
+    if (again) starts.push({ key: "again", label: `+${again} min`, run: () => void moveClock(() => api.advanceClock(again)) });
+    const now = minutesOf(clock.hhmm);
+    const times = slots
+      .map((slot) => {
+        // Today's call for this time is still to come only if its time has not passed and it has not been settled.
+        const open = (view.today.doses.find((dose) => dose.slot === slot)?.status ?? "pending") === "pending";
+        const today = minutesOf(SLOT_TIME[slot]) - now;
+        const tomorrow = today < 0 || !open;
+        return { slot, tomorrow, wait: tomorrow ? today + 24 * 60 : today };
+      })
+      .filter((time) => time.wait > 0)
+      .sort((a, b) => a.wait - b.wait);
+    for (const time of times) {
+      starts.push({ key: time.slot, label: `${clockFace(SLOT_TIME[time.slot])}${time.tomorrow ? " tomorrow" : ""}`, run: () => void moveClock(() => api.advanceClock(time.wait)) });
+    }
+  } else if (view?.plan && config) {
+    for (const slot of slots) starts.push({ key: slot, label: slotLabel(slot), run: () => void callNow("dose", slot) });
+  }
+  const startTitle = practiceFirst ? "Start with the practice call" : demo ? "Make it medicine time" : "Ring the phone";
+  const startLead = !view
+    ? ""
+    : !view.plan
+      ? "No plan has been recorded for this phone yet."
+      : practiceFirst
+        ? `A new plan starts with a practice call: ${who} is asked to find each medicine.`
+        : !demo
+          ? "The phone rings by itself at medicine time. To hear a call now, pick one."
+          : again
+            ? `The call comes again in ${again} minutes. Move the clock on, and the phone rings.`
+            : `This demo's clock stands still at ${time}. Pick one of ${who}'s medicine times, and the phone rings.`;
+
   return (
     <Shell wide>
       <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
@@ -597,8 +698,33 @@ function PatientPhone({ id }: { id: string }) {
         ) : null}
       </header>
 
+      {/* Where the visitor is, and the way to every control for someone who knows the page. */}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <ol className="flex items-center gap-1.5 text-[0.84rem] font-[640]" aria-label="Progress">
+          {STEPS.map((name, i) => {
+            const done = finished || i < at;
+            const here = !finished && i === at;
+            return (
+              <li key={name} aria-current={here ? "step" : undefined} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 ${here ? "bg-ink text-white" : done ? "bg-teal-soft text-teal-deep" : "bg-ink/6 text-muted"}`}>
+                {done ? <Icon name="check" size={14} /> : <span className="tabular-nums">{i + 1}</span>}
+                <span className={here ? "" : "max-sm:sr-only"}>{name}</span>
+              </li>
+            );
+          })}
+        </ol>
+        <button
+          type="button"
+          aria-expanded={allControls}
+          aria-controls={controlsId}
+          onClick={() => showAllControls(!allControls)}
+          className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-3.5 text-[0.9rem] font-[640] transition-colors ${allControls ? "bg-ink/8 text-ink" : "text-ink/75 hover:bg-ink/6 hover:text-ink"}`}
+        >
+          All controls <Icon name="arrow" size={16} className={`transition-transform ${allControls ? "-rotate-90" : "rotate-90"}`} />
+        </button>
+      </div>
+
       {/* On a wide screen the phone and the controls stay put while a long call scrolls between them. */}
-      <div className="mt-6 grid gap-x-8 gap-y-7 lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[18rem_minmax(0,1fr)_19rem]">
+      <div className={`mt-5 grid gap-x-8 gap-y-7 lg:grid-cols-[18rem_minmax(0,1fr)] ${allControls ? "xl:grid-cols-[18rem_minmax(0,1fr)_19rem]" : ""}`}>
         <section ref={phoneBox} aria-label="The phone" className="flex scroll-mt-4 flex-col sm:scroll-mt-24 items-center gap-4 lg:sticky lg:top-[5.5rem] lg:self-start">
           <Handset
             time={time}
@@ -626,13 +752,37 @@ function PatientPhone({ id }: { id: string }) {
           </div>
         </section>
 
-        <section aria-label="The call" className="min-w-0">
-          <h2 className="text-[0.8rem] font-[680] tracking-[0.08em] text-muted uppercase">What the call says</h2>
-          {translated ? (
-            <p className="mt-1 text-[0.86rem] text-muted">
-              The call is spoken in <span className="native">{pack.nativeName}</span>. This screen shows what it says in English.
-            </p>
-          ) : null}
+        {/* On a small screen the first step comes above the phone: it is the one thing to do. */}
+        <section aria-label="The call" className={`min-w-0 ${firstStep ? "max-lg:order-first" : ""}`}>
+          {firstStep ? (
+            <div className="rounded-card border border-line bg-white p-5 sm:p-6">
+              <p className="text-[0.8rem] font-[680] tracking-[0.08em] text-teal uppercase">Step 1 of 3</p>
+              <h2 className="mt-1 text-[1.35rem] leading-tight font-[740] tracking-[-0.02em]">{startTitle}</h2>
+              <p className="mt-1.5 max-w-[34rem] text-[0.98rem] leading-relaxed text-muted">{startLead}</p>
+              {starts.length ? (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {starts.map((start, i) => (
+                    <Button key={start.key} look={i === 0 ? "primary" : "outline"} disabled={locked} onClick={start.run}>
+                      {start.label}
+                    </Button>
+                  ))}
+                </div>
+              ) : view && !view.plan ? (
+                <Link to="/counter" className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-full bg-teal px-5 font-[640] text-white hover:bg-teal-deep">
+                  Record a plan at the pharmacy <Icon name="arrow" size={18} />
+                </Link>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              <h2 className="text-[0.8rem] font-[680] tracking-[0.08em] text-muted uppercase">What the call says</h2>
+              {translated ? (
+                <p className="mt-1 text-[0.86rem] text-muted">
+                  The call is spoken in <span className="native">{pack.nativeName}</span>. This screen shows what it says in English.
+                </p>
+              ) : null}
+            </>
+          )}
           <div className="mt-3 grid grid-cols-1 gap-3">
             {stage === "ringing" && call ? (
               <div className="animate-rise rounded-card bg-teal px-5 py-5 text-white">
@@ -738,18 +888,33 @@ function PatientPhone({ id }: { id: string }) {
               </div>
             ) : null}
 
-            {stage === "idle" && !entries.length && !result ? (
+            {fresh && allControls ? (
               <div className="rounded-card border border-dashed border-ink/20 px-5 py-6 text-muted">
                 <p className="font-[660] text-ink">No call right now.</p>
                 <p className="mt-1 text-[0.95rem]">
-                  {config?.demoMode ? "Move the clock to a medicine time, or press Call now, and the phone rings." : "The phone rings at medicine time. Press Call now to hear a call straight away."}
+                  {demo ? "Move the clock to a medicine time, or press Call now, and the phone rings." : "The phone rings at medicine time. Press Call now to hear a call straight away."}
                 </p>
+              </div>
+            ) : null}
+
+            {finished ? (
+              <div className="animate-rise rounded-card border border-line bg-white p-5">
+                <h2 className="text-[1.05rem] font-[700]">What next</h2>
+                <p className="mt-1 text-[0.95rem] text-muted">The family's page shows this call now: what was said, and what it did to the day's doses.</p>
+                <div className="mt-3.5 flex flex-wrap gap-2">
+                  <Link to={`/family/${id}`} className="inline-flex min-h-12 items-center gap-2 rounded-full bg-teal px-5 font-[640] text-white transition-colors hover:bg-teal-deep">
+                    See what the family sees <Icon name="arrow" size={18} />
+                  </Link>
+                  <Button look="outline" onClick={another}>
+                    Hear another call
+                  </Button>
+                </div>
               </div>
             ) : null}
           </div>
         </section>
 
-        <aside aria-label="Demo controls" className="grid content-start gap-4 sm:grid-cols-2 lg:col-span-2 xl:sticky xl:top-[5.5rem] xl:col-span-1 xl:grid-cols-1 xl:self-start">
+        <aside id={controlsId} hidden={!allControls} aria-label="All controls" className="grid content-start gap-4 sm:grid-cols-2 lg:col-span-2 xl:sticky xl:top-[5.5rem] xl:col-span-1 xl:grid-cols-1 xl:self-start">
           {config?.demoMode ? (
             <div className="rounded-card border border-line bg-white p-5">
               <h2 className="flex items-center gap-2 text-[1rem] font-[700]">
