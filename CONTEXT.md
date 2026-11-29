@@ -979,7 +979,7 @@ Sarvam's list of attempts is up to a minute old, and a transcript is empty until
   first real call and found the short form unnatural. The product's name stays "Dawa Li?".
 - **29 Nov** While a real phone is being called, the page waits and shows for how long. It
   offers "Give up on this call" only after three minutes, and the server asks Sarvam for
-  the result every 5 seconds, for at most 10 minutes. Before, "Stop waiting" was offered at
+  the result every 5 seconds (every 2 seconds since 30 Nov, 3:30 am), for at most 10 minutes. Before, "Stop waiting" was offered at
   once, Sarvam was asked every 15 seconds, and a call that had gone well was closed as "no
   clear answer" before its record arrived.
 - **29 Nov** The home page is a landing page, not a list of doors. The teammate asked for

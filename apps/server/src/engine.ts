@@ -257,7 +257,7 @@ const NOT_PICKED_UP = new Set(["no_answer", "busy", "failed"]);
  * calls can be a minute old, so the answer comes a little while after the call ends; asking
  * often means it is not kept waiting on our side as well.
  */
-const REAL_CALL_ASK_MS = 5_000;
+const REAL_CALL_ASK_MS = 2_000;
 const REAL_CALL_GIVE_UP_MS = 10 * 60_000;
 
 async function placeRealCall(call: CallRecord) {
